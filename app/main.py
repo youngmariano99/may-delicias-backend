@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.logging import logger, setup_logging
+from app.routers.productos import router as productos_router
 
 settings = get_settings()
 setup_logging()
@@ -18,6 +19,8 @@ app = FastAPI(
     docs_url="/docs" if settings.APP_ENV != "production" else None,
     redoc_url="/redoc" if settings.APP_ENV != "production" else None,
 )
+
+app.include_router(productos_router)
 
 
 @app.get(
