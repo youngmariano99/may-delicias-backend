@@ -1,160 +1,206 @@
 -- ============================================================================
--- MAY DELICIAS - GESTIÓN GASTRONÓMICA
+-- MAY DELICIAS - SISTEMA DE GESTIÓN GASTRONÓMICA
 -- Archivo: db/01_schema.sql
 -- Motor: PostgreSQL 15+
--- Arquitectura: Single-tenant, 3FN, Append-Only transaccional, Soft-delete maestras
--- Cumplimiento: ESTANDARES_Y_REGLAS_PROYECTO.md
---
--- NOTA DE EJECUCIÓN:
--- Conectarse primero a la base de datos 'may_delicias' antes de correr este script.
---
--- Si necesitás reiniciar las tablas desde cero, podés ejecutar previamente:
--- DROP TABLE IF EXISTS notas_credito, movimientos_stock, venta_items, ventas, receta_insumos, productos, clientes, categorias CASCADE;
+-- Referencia: docs/SCHEMA.md
+-- Paradigma: Single-tenant, 3FN (con congelamiento histórico en venta_items),
+--            Soft Delete en maestras, Append-Only en transaccionales,
+--            NUMERIC estricto (sin FLOAT) y TIMESTAMPTZ para auditoría.
 -- ============================================================================
 
 BEGIN;
 
--- ----------------------------------------------------------------------------
--- 1. TABLA: categorias
--- Tipo: Maestra (Soft Delete)
--- ----------------------------------------------------------------------------
+-- ============================================================================
+-- 1. TABLAS MAESTRAS (Soft Delete vía eliminado_en)
+-- ============================================================================
+
+-- 1.1 categorias
 CREATE TABLE IF NOT EXISTS categorias (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre VARCHAR(100) NOT NULL UNIQUE,
-    descripcion TEXT NULL,
     creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     eliminado_en TIMESTAMPTZ NULL
 );
 
--- ----------------------------------------------------------------------------
--- 2. TABLA: clientes
--- Tipo: Maestra (Soft Delete)
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS clientes (
+-- 1.2 proveedores
+CREATE TABLE IF NOT EXISTS proveedores (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nombre VARCHAR(150) NOT NULL,
-    telefono VARCHAR(50) NULL,
-    email VARCHAR(150) NULL,
-    cuit_cuil VARCHAR(20) NULL,
-    condicion_iva VARCHAR(50) NOT NULL DEFAULT 'Consumidor Final',
-    direccion TEXT NULL,
+    contacto VARCHAR(100) NULL,
+    rubro VARCHAR(100) NULL,
+    notas TEXT NULL,
     creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     eliminado_en TIMESTAMPTZ NULL
 );
 
--- ----------------------------------------------------------------------------
--- 3. TABLA: productos
--- Tipo: Maestra (Soft Delete)
--- Observaciones: Almacena insumos y productos elaborados gastronómicos.
--- ----------------------------------------------------------------------------
+-- 1.3 insumos
+CREATE TABLE IF NOT EXISTS insumos (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    external_id VARCHAR(100) NULL UNIQUE,
+    nombre VARCHAR(150) NOT NULL,
+    unidad_medida VARCHAR(20) NOT NULL,
+    proveedor_habitual_id INT NULL REFERENCES proveedores(id) ON DELETE RESTRICT,
+    costo_reposicion NUMERIC(12,2) NOT NULL CHECK (costo_reposicion >= 0),
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    eliminado_en TIMESTAMPTZ NULL
+);
+
+-- 1.4 productos
 CREATE TABLE IF NOT EXISTS productos (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     sku VARCHAR(50) NOT NULL UNIQUE,
     nombre VARCHAR(150) NOT NULL,
-    descripcion TEXT NULL,
-    tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('insumo', 'elaborado')),
     categoria_id INT NOT NULL REFERENCES categorias(id) ON DELETE RESTRICT,
-    precio_venta NUMERIC(12,2) NOT NULL DEFAULT 0.00 CHECK (precio_venta >= 0),
-    costo_unitario NUMERIC(12,2) NULL CHECK (costo_unitario IS NULL OR costo_unitario >= 0),
-    stock_actual NUMERIC(12,4) NOT NULL DEFAULT 0.0000 CHECK (stock_actual >= 0),
-    stock_minimo NUMERIC(12,4) NOT NULL DEFAULT 0.0000 CHECK (stock_minimo >= 0),
-    unidad_medida VARCHAR(20) NOT NULL DEFAULT 'unidad',
+    precio_venta NUMERIC(12,2) NOT NULL CHECK (precio_venta >= 0),
+    costo_unitario_manual NUMERIC(12,2) NULL CHECK (costo_unitario_manual >= 0),
+    rinde_unidades NUMERIC(12,4) NULL CHECK (rinde_unidades > 0),
+    controla_stock BOOLEAN NOT NULL DEFAULT FALSE,
+    stock_actual NUMERIC(12,4) NOT NULL DEFAULT 0 CHECK (stock_actual >= 0),
     creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     eliminado_en TIMESTAMPTZ NULL
 );
 
--- ----------------------------------------------------------------------------
--- 4. TABLA: receta_insumos
--- Tipo: Relación N:M (Elaborados -> Insumos con merma técnica de cocina)
--- ----------------------------------------------------------------------------
+-- 1.5 receta_insumos (Relación N:M Progresiva: Nivel 1 sin cantidad, Nivel 2 con merma)
 CREATE TABLE IF NOT EXISTS receta_insumos (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     producto_id INT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    insumo_id INT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    cantidad_requerida NUMERIC(12,4) NOT NULL CHECK (cantidad_requerida > 0),
-    merma_pct NUMERIC(5,2) NOT NULL DEFAULT 0.00 CHECK (merma_pct >= 0 AND merma_pct < 100),
+    insumo_id INT NOT NULL REFERENCES insumos(id) ON DELETE RESTRICT,
+    cantidad_tanda NUMERIC(12,4) NULL CHECK (cantidad_tanda > 0),
+    merma_pct NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (merma_pct >= 0 AND merma_pct < 100),
     creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT uq_receta_producto_insumo UNIQUE (producto_id, insumo_id),
-    CONSTRAINT chk_receta_distintos CHECK (producto_id <> insumo_id)
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_receta_insumos_producto_insumo UNIQUE (producto_id, insumo_id)
 );
 
--- ----------------------------------------------------------------------------
--- 5. TABLA: ventas
--- Tipo: Transaccional / Financiera (Append-Only)
--- Observaciones: Preparada para ARCA 2026 con base imponible e IVA discriminados.
--- ----------------------------------------------------------------------------
+-- 1.6 clientes
+CREATE TABLE IF NOT EXISTS clientes (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre VARCHAR(150) NOT NULL,
+    whatsapp VARCHAR(30) NULL,
+    notas TEXT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    eliminado_en TIMESTAMPTZ NULL
+);
+
+-- ============================================================================
+-- 2. TABLAS TRANSACCIONALES E HISTÓRICAS (Append-Only / Inmutables)
+-- ============================================================================
+
+-- 2.1 ventas (Pedidos y Ventas, TICKET_X por defecto y preparación ARCA)
 CREATE TABLE IF NOT EXISTS ventas (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    clave_idempotencia VARCHAR(100) NOT NULL UNIQUE,
     cliente_id INT NULL REFERENCES clientes(id) ON DELETE RESTRICT,
-    numero_comprobante VARCHAR(50) NOT NULL UNIQUE,
-    tipo_comprobante VARCHAR(20) NOT NULL DEFAULT 'Factura B',
-    condicion_iva_receptor VARCHAR(50) NOT NULL DEFAULT 'Consumidor Final',
-    metodo_pago VARCHAR(50) NOT NULL,
+    cliente_ocasional_nombre VARCHAR(150) NULL,
+    canal_origen VARCHAR(30) NOT NULL DEFAULT 'WHATSAPP'
+        CHECK (canal_origen IN ('WHATSAPP', 'MESSENGER', 'MOSTRADOR')),
+    fecha_entrega TIMESTAMPTZ NULL,
+    estado_pedido VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE'
+        CHECK (estado_pedido IN ('PENDIENTE', 'ENTREGADO', 'CANCELADO')),
+    estado_pago VARCHAR(20) NOT NULL DEFAULT 'PENDIENTE'
+        CHECK (estado_pago IN ('PENDIENTE', 'SENA', 'PAGADO')),
+    medio_pago VARCHAR(30) NULL
+        CHECK (medio_pago IN ('EFECTIVO', 'MERCADO_PAGO', 'CUENTA_DNI', 'TRANSFERENCIA')),
+    monto_sena NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (monto_sena >= 0),
+    tipo_comprobante VARCHAR(20) NOT NULL DEFAULT 'TICKET_X'
+        CHECK (tipo_comprobante IN ('TICKET_X', 'FACTURA_C', 'FACTURA_B', 'FACTURA_A')),
     base_imponible NUMERIC(12,2) NOT NULL CHECK (base_imponible >= 0),
-    iva_21 NUMERIC(12,2) NOT NULL CHECK (iva_21 >= 0),
+    iva_21 NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (iva_21 >= 0),
     total NUMERIC(12,2) NOT NULL CHECK (total >= 0),
-    clave_idempotencia VARCHAR(100) NULL UNIQUE,
     observaciones TEXT NULL,
-    fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ----------------------------------------------------------------------------
--- 6. TABLA: venta_items
--- Tipo: Transaccional (Append-Only)
--- Observaciones: Congela precio_unitario al momento de la venta (excepción 3FN).
--- ----------------------------------------------------------------------------
+-- 2.2 venta_items (Congelamiento histórico de precio_unitario y costo_unitario)
 CREATE TABLE IF NOT EXISTS venta_items (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     venta_id INT NOT NULL REFERENCES ventas(id) ON DELETE RESTRICT,
     producto_id INT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
     cantidad NUMERIC(12,4) NOT NULL CHECK (cantidad > 0),
     precio_unitario NUMERIC(12,2) NOT NULL CHECK (precio_unitario >= 0),
-    subtotal NUMERIC(12,2) NOT NULL CHECK (subtotal >= 0),
-    fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    costo_unitario NUMERIC(12,2) NOT NULL CHECK (costo_unitario >= 0)
 );
 
--- ----------------------------------------------------------------------------
--- 7. TABLA: movimientos_stock
--- Tipo: Transaccional / Inventario (Append-Only)
--- ----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS movimientos_stock (
-    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    producto_id INT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
-    tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('entrada', 'salida', 'ajuste')),
-    cantidad NUMERIC(12,4) NOT NULL CHECK (cantidad > 0),
-    saldo_resultante NUMERIC(12,4) NOT NULL CHECK (saldo_resultante >= 0),
-    venta_id INT NULL REFERENCES ventas(id) ON DELETE RESTRICT,
-    motivo VARCHAR(255) NOT NULL,
-    fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-
--- ----------------------------------------------------------------------------
--- 8. TABLA: notas_credito
--- Tipo: Contable / Fiscal (Append-Only)
--- Observaciones: Permite anulación o compensación de ventas cerradas.
--- ----------------------------------------------------------------------------
+-- 2.3 notas_credito (Anulaciones compensatorias inmutables)
 CREATE TABLE IF NOT EXISTS notas_credito (
     id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     venta_id INT NOT NULL REFERENCES ventas(id) ON DELETE RESTRICT,
-    numero_comprobante VARCHAR(50) NOT NULL UNIQUE,
+    monto NUMERIC(12,2) NOT NULL CHECK (monto > 0),
     motivo TEXT NOT NULL,
-    total NUMERIC(12,2) NOT NULL CHECK (total > 0),
-    fecha_creacion TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- ----------------------------------------------------------------------------
--- ÍNDICES PARA CLAVES FORÁNEAS Y CONSULTAS FRECUENTES
--- ----------------------------------------------------------------------------
-CREATE INDEX IF NOT EXISTS idx_productos_categoria_id ON productos(categoria_id);
-CREATE INDEX IF NOT EXISTS idx_productos_tipo ON productos(tipo);
-CREATE INDEX IF NOT EXISTS idx_receta_insumos_producto_id ON receta_insumos(producto_id);
-CREATE INDEX IF NOT EXISTS idx_receta_insumos_insumo_id ON receta_insumos(insumo_id);
-CREATE INDEX IF NOT EXISTS idx_ventas_cliente_id ON ventas(cliente_id);
-CREATE INDEX IF NOT EXISTS idx_ventas_fecha_creacion ON ventas(fecha_creacion);
-CREATE INDEX IF NOT EXISTS idx_venta_items_venta_id ON venta_items(venta_id);
-CREATE INDEX IF NOT EXISTS idx_venta_items_producto_id ON venta_items(producto_id);
-CREATE INDEX IF NOT EXISTS idx_movimientos_stock_producto_id ON movimientos_stock(producto_id);
-CREATE INDEX IF NOT EXISTS idx_movimientos_stock_venta_id ON movimientos_stock(venta_id);
-CREATE INDEX IF NOT EXISTS idx_notas_credito_venta_id ON notas_credito(venta_id);
+-- 2.4 movimientos_stock (Kardex inmutable)
+CREATE TABLE IF NOT EXISTS movimientos_stock (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    producto_id INT NOT NULL REFERENCES productos(id) ON DELETE RESTRICT,
+    tipo VARCHAR(20) NOT NULL CHECK (tipo IN ('ENTRADA', 'SALIDA', 'AJUSTE')),
+    cantidad NUMERIC(12,4) NOT NULL CHECK (cantidad <> 0),
+    venta_id INT NULL REFERENCES ventas(id) ON DELETE RESTRICT,
+    observaciones TEXT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2.5 compras (Registro simple de egresos por insumos)
+CREATE TABLE IF NOT EXISTS compras (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    fecha DATE NOT NULL DEFAULT CURRENT_DATE,
+    proveedor_id INT NULL REFERENCES proveedores(id) ON DELETE RESTRICT,
+    descripcion TEXT NOT NULL,
+    monto_total NUMERIC(12,2) NOT NULL CHECK (monto_total > 0),
+    medio_pago VARCHAR(30) NOT NULL
+        CHECK (medio_pago IN ('EFECTIVO', 'MERCADO_PAGO', 'CUENTA_DNI', 'TRANSFERENCIA')),
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2.6 historial_precios_insumo (Trazabilidad cronológica por proveedor)
+CREATE TABLE IF NOT EXISTS historial_precios_insumo (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    insumo_id INT NOT NULL REFERENCES insumos(id) ON DELETE RESTRICT,
+    proveedor_id INT NULL REFERENCES proveedores(id) ON DELETE RESTRICT,
+    compra_id INT NULL REFERENCES compras(id) ON DELETE RESTRICT,
+    precio_unitario NUMERIC(12,2) NOT NULL CHECK (precio_unitario >= 0),
+    registrado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 3. TABLAS DE CONFIGURACIÓN Y SOPORTE ETL
+-- ============================================================================
+
+-- 3.1 configuracion_marca (Registro único garantizado por CHECK id = 1)
+CREATE TABLE IF NOT EXISTS configuracion_marca (
+    id INT PRIMARY KEY CHECK (id = 1),
+    nombre_negocio VARCHAR(150) NOT NULL,
+    logo_url TEXT NULL,
+    horarios JSONB NOT NULL DEFAULT '{}'::jsonb,
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3.2 plantillas_whatsapp (Soft Delete)
+CREATE TABLE IF NOT EXISTS plantillas_whatsapp (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nombre VARCHAR(100) NOT NULL UNIQUE,
+    evento VARCHAR(50) NOT NULL
+        CHECK (evento IN ('CONFIRMACION', 'LISTO', 'SENA', 'OTRO')),
+    contenido TEXT NOT NULL,
+    creado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    actualizado_en TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    eliminado_en TIMESTAMPTZ NULL
+);
+
+-- 3.3 staging_precios_proveedor (Tabla auxiliar ETL en VARCHAR)
+CREATE TABLE IF NOT EXISTS staging_precios_proveedor (
+    id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    external_id_raw VARCHAR(100) NULL,
+    nombre_raw VARCHAR(255) NULL,
+    precio_raw VARCHAR(50) NULL,
+    proveedor_raw VARCHAR(150) NULL,
+    cargado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 
 COMMIT;
