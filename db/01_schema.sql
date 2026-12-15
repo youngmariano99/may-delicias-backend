@@ -203,4 +203,34 @@ CREATE TABLE IF NOT EXISTS staging_precios_proveedor (
     cargado_en TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- ============================================================================
+-- 4. ÍNDICES PARCIALES (SOFT DELETE) E ÍNDICES COMPUESTOS DE REPORTES
+-- ============================================================================
+
+-- Índices parciales para consultas rápidas de registros activos
+CREATE INDEX IF NOT EXISTS idx_productos_activos
+    ON productos (categoria_id) WHERE eliminado_en IS NULL;
+CREATE INDEX IF NOT EXISTS idx_insumos_activos
+    ON insumos (proveedor_habitual_id) WHERE eliminado_en IS NULL;
+CREATE INDEX IF NOT EXISTS idx_clientes_activos
+    ON clientes (nombre) WHERE eliminado_en IS NULL;
+CREATE INDEX IF NOT EXISTS idx_proveedores_activos
+    ON proveedores (nombre) WHERE eliminado_en IS NULL;
+
+-- Índices compuestos y de claves foráneas para tablero, pedidos e historial
+CREATE INDEX IF NOT EXISTS idx_ventas_fecha_estados
+    ON ventas (creado_en DESC, estado_pedido, estado_pago);
+CREATE INDEX IF NOT EXISTS idx_ventas_cliente
+    ON ventas (cliente_id);
+CREATE INDEX IF NOT EXISTS idx_venta_items_venta
+    ON venta_items (venta_id);
+CREATE INDEX IF NOT EXISTS idx_venta_items_producto
+    ON venta_items (producto_id);
+CREATE INDEX IF NOT EXISTS idx_compras_fecha_proveedor
+    ON compras (fecha DESC, proveedor_id);
+CREATE INDEX IF NOT EXISTS idx_historial_precios_insumo_fecha
+    ON historial_precios_insumo (insumo_id, registrado_en DESC);
+CREATE INDEX IF NOT EXISTS idx_movimientos_stock_producto_fecha
+    ON movimientos_stock (producto_id, creado_en DESC);
+
 COMMIT;
