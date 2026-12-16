@@ -1,12 +1,15 @@
 from typing import Any
-from fastapi import Depends, FastAPI, status
+
+from fastapi import Depends, FastAPI, Request, status
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.logging import logger, setup_logging
+from app.core.exceptions import construir_respuesta_error, registrar_exception_handlers
+from app.core.logging import logger, request_id_ctx, setup_logging
 from app.core.middleware import RequestIDMiddleware
 from app.routers.productos import router as productos_router
 from app.routers.ventas import router as ventas_router
@@ -27,7 +30,20 @@ app = FastAPI(
     redoc_url="/redoc" if settings.APP_ENV != "production" else None,
 )
 
+# Orden de middlewares (LIFO en Starlette): CORSMiddleware queda más externo
+# para garantizar headers CORS incluso en respuestas de error (422/500/503).
 app.add_middleware(RequestIDMiddleware)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
+)
+
+registrar_exception_handlers(app)
+
 app.include_router(productos_router)
 app.include_router(ventas_router)
 
@@ -38,13 +54,12 @@ app.include_router(ventas_router)
     response_model=dict[str, Any],
     responses={
         200: {"description": "Servicio saludable y conectado a la base de datos"},
-        503: {"description": "Servicio no disponible o sin conexión a la base de datos"},
+        503: {"description": "Servicio no disponible o sin conexión a la base de datos (MD-CORE-002)"},
     },
 )
-def health_check(db: Session = Depends(get_db)) -> JSONResponse:
+def health_check(request: Request, db: Session = Depends(get_db)) -> JSONResponse:
     """Verifica la conectividad activa contra PostgreSQL ejecutando 'SELECT 1'."""
     try:
-        # Validación de conexión real y activa
         db.execute(text("SELECT 1"))
         return JSONResponse(
             status_code=status.HTTP_200_OK,
@@ -55,12 +70,14 @@ def health_check(db: Session = Depends(get_db)) -> JSONResponse:
             },
         )
     except Exception as exc:
-        logger.error("Health check falló al intentar conectar con PostgreSQL: %s", exc)
-        return JSONResponse(
+        req_id = getattr(request.state, "request_id", None) or request_id_ctx.get()
+        logger.error(
+            "Health check falló al conectar con PostgreSQL (%s)", type(exc).__name__
+        )
+        return construir_respuesta_error(
+            codigo="MD-CORE-002",
+            mensaje="El servicio no puede conectarse con la base de datos en este momento.",
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            content={
-                "status": "error",
-                "database": "disconnected",
-                "detail": "No se pudo establecer conexión con la base de datos",
-            },
+            request_id=req_id,
+            extra={"status": "error", "database": "disconnected"},
         )

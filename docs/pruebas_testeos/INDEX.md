@@ -5,3 +5,4 @@
 | 1 | Esquema Físico PostgreSQL 15+ (DDL 15 tablas) | Backend | Crear script DDL completo en db/01_schema.sql | [1_Esquema_Fisico_DDL_Backend.md](1_Esquema_Fisico_DDL_Backend.md) |
 | 2 | Índices Parciales y Script de Siembra Idempotente | Backend | Crear índices parciales y script de siembra db/02_seed.sql | [2_Indices_Parciales_y_Seed_Backend.md](2_Indices_Parciales_y_Seed_Backend.md) |
 | 3 | Core Backend: Config, BD, Logging Rotativo y X-Request-ID | Backend | Configurar Core (config.py, database.py, logging.py) y middleware request_id | [3_Core_Config_Logging_RequestID_Backend.md](3_Core_Config_Logging_RequestID_Backend.md) |
+| 4 | Endpoint GET /health, CORS y Manejador Global de Excepciones OWASP | Backend | Implementar GET /health, CORS y manejador global de excepciones OWASP | [4_Health_CORS_Excepciones_OWASP_Backend.md](4_Health_CORS_Excepciones_OWASP_Backend.md) |
