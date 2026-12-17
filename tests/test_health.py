@@ -3,9 +3,11 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import engine, get_db
 from app.core.exceptions import AppError, registrar_exception_handlers
 from app.core.middleware import RequestIDMiddleware
 from app.main import app
@@ -13,6 +15,7 @@ from app.main import app
 
 def test_health_check_ok(client: TestClient) -> None:
     """GET /health con PostgreSQL operativo responde 200 OK con status='ok' y database='connected'."""
+    assert get_db in app.dependency_overrides
     response = client.get("/health")
 
     assert response.status_code == 200
@@ -20,6 +23,32 @@ def test_health_check_ok(client: TestClient) -> None:
     data = response.json()
     assert data["status"] == "ok"
     assert data["database"] == "connected"
+
+
+def test_aislamiento_transaccional_savepoint_revierte_commit(db_session: Session) -> None:
+    """Ejecutar db.commit() dentro de db_session usa SAVEPOINT y no persiste registros en PostgreSQL."""
+    nombre_prueba = "__test_aislamiento_savepoint__"
+
+    db_session.execute(
+        text("INSERT INTO categorias (nombre) VALUES (:nombre)"),
+        {"nombre": nombre_prueba},
+    )
+    db_session.commit()
+
+    # Visible dentro de la sesión aislada del test tras el commit del savepoint
+    en_sesion = db_session.execute(
+        text("SELECT COUNT(*) FROM categorias WHERE nombre = :nombre"),
+        {"nombre": nombre_prueba},
+    ).scalar_one()
+    assert en_sesion == 1
+
+    # Invisible en una conexión externa (no hubo COMMIT real en PostgreSQL)
+    with engine.connect() as conn_externa:
+        en_bd_real = conn_externa.execute(
+            text("SELECT COUNT(*) FROM categorias WHERE nombre = :nombre"),
+            {"nombre": nombre_prueba},
+        ).scalar_one()
+    assert en_bd_real == 0
 
 
 def test_health_check_bd_caida_retorna_503_md_core_002() -> None:
