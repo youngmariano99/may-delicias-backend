@@ -58,7 +58,7 @@ def test_health_check_bd_caida_retorna_503_md_core_002() -> None:
         def execute(self, *_args: Any, **_kwargs: Any) -> None:
             raise RuntimeError("FATAL: password authentication failed for user=postgres secret=TOPSECRET123")
 
-    def override_db_caida() -> Generator[_SessionCaida, None, None]:
+    def override_db_caida() -> Generator[_SessionCaida]:
         yield _SessionCaida()
 
     app.dependency_overrides[get_db] = override_db_caida

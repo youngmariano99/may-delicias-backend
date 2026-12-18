@@ -1,0 +1,62 @@
+name: CI — May Delicias Backend
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend-ci:
+    name: Backend (Ruff + PostgreSQL 15 + Pytest)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: may_delicias_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d may_delicias_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python 3.13 con caché pip
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Instalar dependencias de producción y desarrollo
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Ejecutar linter (Ruff)
+        run: ruff check .
+
+      - name: Aplicar esquema DDL y seed en PostgreSQL 15
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d may_delicias_test -v ON_ERROR_STOP=1 -f db/01_schema.sql
+          psql -h localhost -U postgres -d may_delicias_test -v ON_ERROR_STOP=1 -f db/02_seed.sql
+
+      - name: Ejecutar suite de tests (pytest)
+        env:
+          DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/may_delicias_test
+          CORS_ORIGINS: http://localhost:3000
+          APP_ENV: test
+        run: pytest -v

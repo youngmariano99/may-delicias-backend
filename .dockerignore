@@ -1,0 +1,23 @@
+# Secretos y entornos virtuales (nunca incluir en la imagen Docker)
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+env/
+
+# Control de versiones y CI
+.git/
+.github/
+.gitignore
+.vscode/
+
+# Cachés, logs y tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+logs/
+*.log
+tests/
+docs/
