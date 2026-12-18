@@ -1,4 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -59,7 +60,7 @@ class ProductoRepository:
 
     def soft_delete(self, producto: Producto) -> Producto:
         """Aplica baja lógica asignando timestamp UTC en eliminado_en (prohibido db.delete)."""
-        producto.eliminado_en = datetime.now(timezone.utc)
+        producto.eliminado_en = datetime.now(UTC)
         self.db.add(producto)
         self.db.flush()
         return producto

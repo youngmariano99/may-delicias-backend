@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
 import uuid
+from datetime import UTC, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -41,7 +41,7 @@ class VentaService:
     def _generar_numero_comprobante(tipo_comprobante: str) -> str:
         """Genera un número de comprobante único con prefijo fiscal y timestamp UTC."""
         prefijo = _PREFIJOS_COMPROBANTE.get(tipo_comprobante, "FB")
-        marca_tiempo = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+        marca_tiempo = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
         sufijo = uuid.uuid4().hex[:6].upper()
         return f"{prefijo}-0001-{marca_tiempo}-{sufijo}"
 

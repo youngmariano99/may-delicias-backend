@@ -1,8 +1,8 @@
-from contextvars import ContextVar
 import logging
+import sys
+from contextvars import ContextVar
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-import sys
 
 request_id_ctx: ContextVar[str] = ContextVar("request_id", default="-")
 

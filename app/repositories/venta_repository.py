@@ -1,4 +1,5 @@
 from decimal import Decimal
+
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
