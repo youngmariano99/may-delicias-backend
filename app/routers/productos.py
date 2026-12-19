@@ -1,13 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
-from app.services.producto_service import (
-    ConflictoNegocioError,
-    ProductoService,
-    RecursoNoEncontradoError,
-)
+from app.services.producto_service import ProductoService
 
 router = APIRouter(prefix="/productos", tags=["Productos"])
 
@@ -18,10 +14,15 @@ router = APIRouter(prefix="/productos", tags=["Productos"])
     status_code=status.HTTP_200_OK,
     summary="Listar todos los productos activos",
 )
-def listar_productos(db: Session = Depends(get_db)) -> list[ProductoResponse]:
-    """Devuelve todos los productos e insumos activos (no eliminados)."""
+def listar_productos(
+    categoria_id: int | None = Query(
+        default=None, gt=0, description="Filtrar productos por categoría activa"
+    ),
+    db: Session = Depends(get_db),
+) -> list[ProductoResponse]:
+    """Devuelve todos los productos activos (eliminado_en IS NULL)."""
     service = ProductoService(db)
-    return service.listar_productos()
+    return service.listar_productos(categoria_id=categoria_id)
 
 
 @router.get(
@@ -29,7 +30,7 @@ def listar_productos(db: Session = Depends(get_db)) -> list[ProductoResponse]:
     response_model=ProductoResponse,
     status_code=status.HTTP_200_OK,
     summary="Obtener un producto activo por ID",
-    responses={404: {"description": "Producto no encontrado"}},
+    responses={404: {"description": "Producto no encontrado o desactivado (MD-CORE-004)"}},
 )
 def obtener_producto(
     producto_id: int = Path(..., gt=0, description="ID del producto"),
@@ -37,34 +38,26 @@ def obtener_producto(
 ) -> ProductoResponse:
     """Busca un producto activo por su identificador único."""
     service = ProductoService(db)
-    try:
-        return service.obtener_producto(producto_id)
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return service.obtener_producto(producto_id)
 
 
 @router.post(
     "",
     response_model=ProductoResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Crear un nuevo producto o insumo",
+    summary="Crear un nuevo producto (alta rápida sin receta obligatoria)",
     responses={
-        404: {"description": "Categoría asociada no encontrada o inactiva"},
-        409: {"description": "Conflicto por SKU duplicado"},
+        404: {"description": "Categoría asociada no encontrada o desactivada (MD-PROD-002)"},
+        409: {"description": "Conflicto por SKU duplicado (MD-PROD-001)"},
     },
 )
 def crear_producto(
     datos: ProductoCreate,
     db: Session = Depends(get_db),
 ) -> ProductoResponse:
-    """Registra un nuevo producto validando existencia de categoría y unicidad de SKU."""
+    """Registra un nuevo producto validando categoría activa y unicidad de SKU."""
     service = ProductoService(db)
-    try:
-        return service.crear_producto(datos)
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictoNegocioError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return service.crear_producto(datos)
 
 
 @router.patch(
@@ -73,8 +66,8 @@ def crear_producto(
     status_code=status.HTTP_200_OK,
     summary="Actualizar parcialmente un producto activo",
     responses={
-        404: {"description": "Producto o categoría no encontrada"},
-        409: {"description": "Conflicto por SKU duplicado"},
+        404: {"description": "Producto (MD-CORE-004) o categoría (MD-PROD-002) no encontrada"},
+        409: {"description": "Conflicto por SKU duplicado (MD-PROD-001)"},
     },
 )
 def actualizar_producto(
@@ -84,12 +77,7 @@ def actualizar_producto(
 ) -> ProductoResponse:
     """Modifica únicamente los campos enviados de un producto existente."""
     service = ProductoService(db)
-    try:
-        return service.actualizar_producto(producto_id, datos)
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictoNegocioError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return service.actualizar_producto(producto_id, datos)
 
 
 @router.delete(
@@ -97,7 +85,7 @@ def actualizar_producto(
     status_code=status.HTTP_204_NO_CONTENT,
     response_class=Response,
     summary="Eliminar lógicamente un producto (soft delete)",
-    responses={404: {"description": "Producto no encontrado"}},
+    responses={404: {"description": "Producto no encontrado o desactivado (MD-CORE-004)"}},
 )
 def eliminar_producto(
     producto_id: int = Path(..., gt=0, description="ID del producto"),
@@ -105,8 +93,5 @@ def eliminar_producto(
 ) -> Response:
     """Aplica baja lógica (soft delete) estableciendo eliminado_en."""
     service = ProductoService(db)
-    try:
-        service.eliminar_producto(producto_id)
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    service.eliminar_producto(producto_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -13,13 +13,12 @@ class ProductoRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def listar_activos(self) -> list[Producto]:
-        """Retorna todos los productos activos (no eliminados lógicamente)."""
-        stmt = (
-            select(Producto)
-            .where(Producto.eliminado_en.is_(None))
-            .order_by(Producto.id.asc())
-        )
+    def listar_activos(self, categoria_id: int | None = None) -> list[Producto]:
+        """Retorna todos los productos activos, con filtro opcional por categoría."""
+        stmt = select(Producto).where(Producto.eliminado_en.is_(None))
+        if categoria_id is not None:
+            stmt = stmt.where(Producto.categoria_id == categoria_id)
+        stmt = stmt.order_by(Producto.id.asc())
         return list(self.db.scalars(stmt).all())
 
     def obtener_por_id(self, producto_id: int) -> Producto | None:
@@ -53,14 +52,17 @@ class ProductoRepository:
         return producto
 
     def actualizar(self, producto: Producto) -> Producto:
-        """Marca los cambios de un producto en la sesión y hace flush (sin commit)."""
+        """Marca los cambios del producto y actualiza actualizado_en (sin commit)."""
+        producto.actualizado_en = datetime.now(UTC)
         self.db.add(producto)
         self.db.flush()
         return producto
 
     def soft_delete(self, producto: Producto) -> Producto:
         """Aplica baja lógica asignando timestamp UTC en eliminado_en (prohibido db.delete)."""
-        producto.eliminado_en = datetime.now(UTC)
+        ahora = datetime.now(UTC)
+        producto.eliminado_en = ahora
+        producto.actualizado_en = ahora
         self.db.add(producto)
         self.db.flush()
         return producto
