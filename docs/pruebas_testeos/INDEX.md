@@ -8,3 +8,4 @@
 | 4 | Endpoint GET /health, CORS y Manejador Global de Excepciones OWASP | Backend | Implementar GET /health, CORS y manejador global de excepciones OWASP | [4_Health_CORS_Excepciones_OWASP_Backend.md](4_Health_CORS_Excepciones_OWASP_Backend.md) |
 | 5 | Aislamiento Transaccional con Pytest y Tests Base | Backend | Configurar conftest.py con aislamiento transaccional y tests base | [5_Conftest_Aislamiento_Transaccional_Backend.md](5_Conftest_Aislamiento_Transaccional_Backend.md) |
 | 6 | Contenedorización Docker, Docker Compose y Pipeline CI | Backend | Crear Dockerfile, docker-compose.yml y workflow .github/workflows/ci.yml | [6_Docker_y_CI_GitHub_Actions_Backend.md](6_Docker_y_CI_GitHub_Actions_Backend.md) |
+| 7 | CRUD Completo de Proveedores con Soft Delete | Backend | Implementar capa completa de Proveedores (Model, Schemas, Repo, Service, Router) | [7_CRUD_Proveedores_Backend.md](7_CRUD_Proveedores_Backend.md) |
