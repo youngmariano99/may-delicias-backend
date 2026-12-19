@@ -1,6 +1,7 @@
 """Modelos ORM de SQLAlchemy 2.0 (Capa de persistencia)."""
 from app.models.categoria import Categoria
 from app.models.cliente import Cliente
+from app.models.insumo import HistorialPrecioInsumo, Insumo
 from app.models.producto import Producto
 from app.models.proveedor import Proveedor
 from app.models.venta import MovimientoStock, Venta, VentaItem
@@ -8,6 +9,8 @@ from app.models.venta import MovimientoStock, Venta, VentaItem
 __all__ = [
     "Categoria",
     "Cliente",
+    "Insumo",
+    "HistorialPrecioInsumo",
     "Producto",
     "Proveedor",
     "Venta",

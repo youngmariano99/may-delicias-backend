@@ -11,3 +11,4 @@
 | 7 | CRUD Completo de Proveedores con Soft Delete | Backend | Implementar capa completa de Proveedores (Model, Schemas, Repo, Service, Router) | [7_CRUD_Proveedores_Backend.md](7_CRUD_Proveedores_Backend.md) |
 | 8 | CRUD Completo de Categorías con Validación ON DELETE RESTRICT | Backend | Implementar CRUD completo de Categorías con validación ON DELETE RESTRICT | [8_CRUD_Categorias_Backend.md](8_CRUD_Categorias_Backend.md) |
 | 9 | Módulo Productos con Costo Manual, Rinde y Control de Stock Opcional | Backend | Actualizar módulo Productos con costo_unitario_manual, rinde_unidades y controla_stock | [9_CRUD_Productos_Control_Stock_Backend.md](9_CRUD_Productos_Control_Stock_Backend.md) |
+| 10 | CRUD de Insumos y Registro Automático en Historial de Precios | Backend | Implementar CRUD de Insumos y registro automático en historial_precios_insumo | [10_CRUD_Insumos_y_Historial_Precios_Backend.md](10_CRUD_Insumos_y_Historial_Precios_Backend.md) |

@@ -4,6 +4,12 @@ from app.schemas.categoria import (
     CategoriaResponse,
     CategoriaUpdate,
 )
+from app.schemas.insumo import (
+    HistorialPrecioInsumoResponse,
+    InsumoCreate,
+    InsumoResponse,
+    InsumoUpdate,
+)
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
 from app.schemas.proveedor import (
     ProveedorCreate,
@@ -21,6 +27,10 @@ __all__ = [
     "CategoriaCreate",
     "CategoriaUpdate",
     "CategoriaResponse",
+    "InsumoCreate",
+    "InsumoUpdate",
+    "InsumoResponse",
+    "HistorialPrecioInsumoResponse",
     "ProductoCreate",
     "ProductoUpdate",
     "ProductoResponse",
