@@ -9,3 +9,4 @@
 | 5 | Aislamiento Transaccional con Pytest y Tests Base | Backend | Configurar conftest.py con aislamiento transaccional y tests base | [5_Conftest_Aislamiento_Transaccional_Backend.md](5_Conftest_Aislamiento_Transaccional_Backend.md) |
 | 6 | Contenedorización Docker, Docker Compose y Pipeline CI | Backend | Crear Dockerfile, docker-compose.yml y workflow .github/workflows/ci.yml | [6_Docker_y_CI_GitHub_Actions_Backend.md](6_Docker_y_CI_GitHub_Actions_Backend.md) |
 | 7 | CRUD Completo de Proveedores con Soft Delete | Backend | Implementar capa completa de Proveedores (Model, Schemas, Repo, Service, Router) | [7_CRUD_Proveedores_Backend.md](7_CRUD_Proveedores_Backend.md) |
+| 8 | CRUD Completo de Categorías con Validación ON DELETE RESTRICT | Backend | Implementar CRUD completo de Categorías con validación ON DELETE RESTRICT | [8_CRUD_Categorias_Backend.md](8_CRUD_Categorias_Backend.md) |
