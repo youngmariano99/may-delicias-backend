@@ -170,3 +170,71 @@ def test_delete_insumo_en_receta_activa_bloquea_409_md_insu_005_y_libre_aplica_s
 
     assert client.get("/insumos/2").status_code == 404
     assert client.get("/insumos/2").json()["error"]["codigo"] == "MD-CORE-004"
+
+
+def test_historial_precios_por_insumo_orden_descendente_y_decimal(
+    client: TestClient,
+) -> None:
+    """GET /insumos/{id}/historial-precios devuelve evolución en registrado_en DESC con Decimal y JOINs."""
+    # Insumo 1 ('Carne Picada Especial') tiene 3 registros en los últimos 28 días en db/02_seed.sql
+    resp = client.get("/insumos/1/historial-precios")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 3
+
+    precios = [Decimal(item["precio_unitario"]) for item in data]
+    assert precios == [Decimal("9500.00"), Decimal("9100.00"), Decimal("8600.00")]
+
+    fechas = [item["registrado_en"] for item in data]
+    assert fechas == sorted(fechas, reverse=True)
+    assert all(item["insumo_id"] == 1 for item in data)
+    assert all(item["proveedor_nombre"] == "Carnicería El Gaucho" for item in data)
+    assert all(item["compra_id"] is not None and item["compra_fecha"] is not None for item in data)
+
+    # Al actualizar el costo del insumo, el nuevo registro aparece primero (orden DESC)
+    patch_resp = client.patch("/insumos/1", json={"costo_reposicion": "10150.25"})
+    assert patch_resp.status_code == 200
+
+    resp_actualizado = client.get("/insumos/1/historial-precios").json()
+    assert len(resp_actualizado) == 4
+    assert Decimal(resp_actualizado[0]["precio_unitario"]) == Decimal("10150.25")
+    assert resp_actualizado[0]["compra_id"] is None
+
+
+def test_historial_precios_por_proveedor_filtrado_y_descendente(
+    client: TestClient,
+) -> None:
+    """GET /proveedores/{id}/historial-precios lista únicamente el historial del proveedor ordenado DESC."""
+    resp = client.get("/proveedores/2/historial-precios")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) >= 5
+    assert all(item["proveedor_id"] == 2 for item in data)
+    assert all(item["proveedor_nombre"] == "Distribuidora Pringles Mayorista" for item in data)
+    assert all(item["insumo_nombre"] is not None for item in data)
+
+    fechas = [item["registrado_en"] for item in data]
+    assert fechas == sorted(fechas, reverse=True)
+
+
+def test_historial_precios_ids_inexistentes_o_inactivos_retorna_404_md_core_004(
+    client: TestClient,
+) -> None:
+    """Consultar historial con insumo o proveedor inexistente/inactivo devuelve HTTP 404 (MD-CORE-004)."""
+    # Desactivamos insumo 2 (sin recetas activas) para probar también insumo soft-deleted
+    assert client.delete("/insumos/2").status_code == 204
+
+    rutas_404 = (
+        "/insumos/999999/historial-precios",
+        "/insumos/2/historial-precios",
+        "/proveedores/999999/historial-precios",
+        "/proveedores/4/historial-precios",  # Proveedor soft-deleted en db/02_seed.sql
+    )
+    for ruta in rutas_404:
+        resp = client.get(ruta)
+        assert resp.status_code == 404
+        assert resp.json()["error"]["codigo"] == "MD-CORE-004"
+        assert (
+            resp.json()["error"]["mensaje"]
+            == "El registro solicitado no existe o fue desactivado."
+        )

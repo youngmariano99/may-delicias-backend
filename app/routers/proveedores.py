@@ -2,11 +2,13 @@ from fastapi import APIRouter, Depends, Path, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.schemas.insumo import HistorialPrecioInsumoResponse
 from app.schemas.proveedor import (
     ProveedorCreate,
     ProveedorResponse,
     ProveedorUpdate,
 )
+from app.services.insumo_service import InsumoService
 from app.services.proveedor_service import ProveedorService
 
 router = APIRouter(prefix="/proveedores", tags=["Proveedores"])
@@ -87,3 +89,19 @@ def eliminar_proveedor(
     service = ProveedorService(db)
     service.eliminar_proveedor(proveedor_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{proveedor_id}/historial-precios",
+    response_model=list[HistorialPrecioInsumoResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Listar historial cronológico de precios de insumos de un proveedor",
+    responses={404: {"description": "Proveedor no encontrado o desactivado (MD-CORE-004)"}},
+)
+def listar_historial_precios_proveedor(
+    proveedor_id: int = Path(..., gt=0, description="ID del proveedor"),
+    db: Session = Depends(get_db),
+) -> list[HistorialPrecioInsumoResponse]:
+    """Retorna el historial cronológico descendente de precios asociados al proveedor."""
+    service = InsumoService(db)
+    return service.listar_historial_por_proveedor(proveedor_id)

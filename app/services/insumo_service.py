@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -183,3 +185,21 @@ class InsumoService:
         except Exception:
             self.db.rollback()
             raise
+
+    def listar_historial_por_insumo(self, insumo_id: int) -> list[dict[str, Any]]:
+        """Valida que el insumo exista y esté activo y retorna su historial cronológico DESC."""
+        self.obtener_insumo(insumo_id)
+        return self.repo.listar_historial_por_insumo(insumo_id)
+
+    def listar_historial_por_proveedor(
+        self, proveedor_id: int
+    ) -> list[dict[str, Any]]:
+        """Valida que el proveedor exista y esté activo y retorna su historial cronológico DESC."""
+        proveedor = self.repo.obtener_proveedor_activo(proveedor_id)
+        if proveedor is None:
+            raise AppError(
+                codigo="MD-CORE-004",
+                mensaje="El registro solicitado no existe o fue desactivado.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return self.repo.listar_historial_por_proveedor(proveedor_id)

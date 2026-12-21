@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.schemas.insumo import InsumoCreate, InsumoResponse, InsumoUpdate
+from app.schemas.insumo import (
+    HistorialPrecioInsumoResponse,
+    InsumoCreate,
+    InsumoResponse,
+    InsumoUpdate,
+)
 from app.services.insumo_service import InsumoService
 
 router = APIRouter(prefix="/insumos", tags=["Insumos"])
@@ -100,3 +105,19 @@ def eliminar_insumo(
     service = InsumoService(db)
     service.eliminar_insumo(insumo_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{insumo_id}/historial-precios",
+    response_model=list[HistorialPrecioInsumoResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Listar historial cronológico de precios de un insumo",
+    responses={404: {"description": "Insumo no encontrado o desactivado (MD-CORE-004)"}},
+)
+def listar_historial_precios_insumo(
+    insumo_id: int = Path(..., gt=0, description="ID del insumo"),
+    db: Session = Depends(get_db),
+) -> list[HistorialPrecioInsumoResponse]:
+    """Retorna la evolución cronológica descendente de precios del insumo."""
+    service = InsumoService(db)
+    return service.listar_historial_por_insumo(insumo_id)

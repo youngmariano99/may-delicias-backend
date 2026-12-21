@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -143,12 +143,17 @@ class InsumoResponse(BaseModel):
 
 
 class HistorialPrecioInsumoResponse(BaseModel):
-    """Esquema de respuesta serializable desde HistorialPrecioInsumo."""
+    """Esquema de respuesta cronológico de precios con datos opcionales de proveedor y compra."""
 
     id: int = Field(gt=0)
     insumo_id: int = Field(gt=0)
+    insumo_nombre: str | None = None
+    insumo_unidad_medida: str | None = None
     proveedor_id: int | None = None
+    proveedor_nombre: str | None = None
     compra_id: int | None = None
+    compra_fecha: date | None = None
+    compra_descripcion: str | None = None
     precio_unitario: Decimal
     registrado_en: datetime
 

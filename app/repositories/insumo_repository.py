@@ -1,10 +1,30 @@
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.models.insumo import HistorialPrecioInsumo, Insumo
 from app.models.proveedor import Proveedor
+
+_HISTORIAL_SELECT_BASE = """
+    SELECT
+        h.id,
+        h.insumo_id,
+        i.nombre AS insumo_nombre,
+        i.unidad_medida AS insumo_unidad_medida,
+        h.proveedor_id,
+        p.nombre AS proveedor_nombre,
+        h.compra_id,
+        c.fecha AS compra_fecha,
+        c.descripcion AS compra_descripcion,
+        h.precio_unitario,
+        h.registrado_en
+    FROM historial_precios_insumo h
+    INNER JOIN insumos i ON i.id = h.insumo_id
+    LEFT JOIN proveedores p ON p.id = h.proveedor_id
+    LEFT JOIN compras c ON c.id = h.compra_id
+"""
 
 
 class InsumoRepository:
@@ -90,3 +110,29 @@ class InsumoRepository:
         self.db.add(registro)
         self.db.flush()
         return registro
+
+    def listar_historial_por_insumo(self, insumo_id: int) -> list[dict[str, Any]]:
+        """Retorna el historial cronológico (registrado_en DESC) de precios de un insumo."""
+        stmt = text(
+            f"""
+            {_HISTORIAL_SELECT_BASE}
+            WHERE h.insumo_id = :insumo_id
+            ORDER BY h.registrado_en DESC, h.id DESC
+            """
+        )
+        rows = self.db.execute(stmt, {"insumo_id": insumo_id}).mappings().all()
+        return [dict(row) for row in rows]
+
+    def listar_historial_por_proveedor(
+        self, proveedor_id: int
+    ) -> list[dict[str, Any]]:
+        """Retorna el historial cronológico (registrado_en DESC) de precios de un proveedor."""
+        stmt = text(
+            f"""
+            {_HISTORIAL_SELECT_BASE}
+            WHERE h.proveedor_id = :proveedor_id
+            ORDER BY h.registrado_en DESC, h.id DESC
+            """
+        )
+        rows = self.db.execute(stmt, {"proveedor_id": proveedor_id}).mappings().all()
+        return [dict(row) for row in rows]
