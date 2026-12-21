@@ -1,6 +1,8 @@
+from fastapi import status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.exceptions import AppError
 from app.core.logging import logger
 from app.models.producto import Producto
 from app.repositories.producto_repository import ProductoRepository
@@ -8,11 +10,11 @@ from app.schemas.producto import ProductoCreate, ProductoUpdate
 
 
 class RecursoNoEncontradoError(Exception):
-    """Excepción de negocio cuando un recurso requerido no existe o está inactivo."""
+    """Excepción de negocio legacy conservada para compatibilidad con ventas."""
 
 
 class ConflictoNegocioError(Exception):
-    """Excepción de negocio ante violación de unicidad o regla de conflicto."""
+    """Excepción de negocio legacy conservada para compatibilidad con ventas."""
 
 
 class ProductoService:
@@ -22,28 +24,38 @@ class ProductoService:
         self.db = db
         self.repo = ProductoRepository(db)
 
-    def listar_productos(self) -> list[Producto]:
+    def listar_productos(self, categoria_id: int | None = None) -> list[Producto]:
         """Retorna la lista de productos activos."""
-        return self.repo.listar_activos()
+        return self.repo.listar_activos(categoria_id=categoria_id)
 
     def obtener_producto(self, producto_id: int) -> Producto:
-        """Obtiene un producto activo por ID o lanza RecursoNoEncontradoError."""
+        """Obtiene un producto activo por ID o lanza MD-CORE-004 (HTTP 404)."""
         producto = self.repo.obtener_por_id(producto_id)
         if producto is None:
-            raise RecursoNoEncontradoError(f"Producto con ID {producto_id} no encontrado")
+            raise AppError(
+                codigo="MD-CORE-004",
+                mensaje="El registro solicitado no existe o fue desactivado.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
         return producto
 
     def crear_producto(self, datos: ProductoCreate) -> Producto:
-        """Valida reglas de negocio y crea un producto en una transacción ACID."""
+        """Valida categoría activa (MD-PROD-002), SKU único (MD-PROD-001) y crea en ACID."""
         categoria = self.repo.obtener_categoria_activa(datos.categoria_id)
         if categoria is None:
-            raise RecursoNoEncontradoError(
-                f"Categoría con ID {datos.categoria_id} no encontrada o inactiva"
+            raise AppError(
+                codigo="MD-PROD-002",
+                mensaje="La categoría seleccionada no existe o fue desactivada.",
+                status_code=status.HTTP_404_NOT_FOUND,
             )
 
         producto_existente = self.repo.obtener_por_sku(datos.sku)
         if producto_existente is not None:
-            raise ConflictoNegocioError(f"Ya existe un producto activo con el SKU '{datos.sku}'")
+            raise AppError(
+                codigo="MD-PROD-001",
+                mensaje="Ya existe un producto registrado con ese código SKU.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
 
         nuevo_producto = Producto(**datos.model_dump())
 
@@ -51,19 +63,27 @@ class ProductoService:
             self.repo.crear(nuevo_producto)
             self.db.commit()
             self.db.refresh(nuevo_producto)
-            logger.info("Producto creado exitosamente: id=%s sku=%s", nuevo_producto.id, nuevo_producto.sku)
+            logger.info(
+                "Producto creado exitosamente: id=%s sku=%s",
+                nuevo_producto.id,
+                nuevo_producto.sku,
+            )
             return nuevo_producto
         except IntegrityError as exc:
             self.db.rollback()
-            logger.warning("Conflicto de integridad al crear producto sku=%s: %s", datos.sku, exc)
-            raise ConflictoNegocioError(
-                f"Conflicto de unicidad: el SKU '{datos.sku}' ya está registrado en el sistema"
+            logger.warning("Conflicto de integridad al crear producto sku=%s", datos.sku)
+            raise AppError(
+                codigo="MD-PROD-001",
+                mensaje="Ya existe un producto registrado con ese código SKU.",
+                status_code=status.HTTP_409_CONFLICT,
             ) from exc
         except Exception:
             self.db.rollback()
             raise
 
-    def actualizar_producto(self, producto_id: int, datos: ProductoUpdate) -> Producto:
+    def actualizar_producto(
+        self, producto_id: int, datos: ProductoUpdate
+    ) -> Producto:
         """Valida reglas de negocio y actualiza parcialmente un producto (PATCH)."""
         producto = self.obtener_producto(producto_id)
         cambios = datos.model_dump(exclude_unset=True)
@@ -71,18 +91,25 @@ class ProductoService:
         if not cambios:
             return producto
 
-        if "categoria_id" in cambios and cambios["categoria_id"] != producto.categoria_id:
+        if (
+            "categoria_id" in cambios
+            and cambios["categoria_id"] != producto.categoria_id
+        ):
             categoria = self.repo.obtener_categoria_activa(cambios["categoria_id"])
             if categoria is None:
-                raise RecursoNoEncontradoError(
-                    f"Categoría con ID {cambios['categoria_id']} no encontrada o inactiva"
+                raise AppError(
+                    codigo="MD-PROD-002",
+                    mensaje="La categoría seleccionada no existe o fue desactivada.",
+                    status_code=status.HTTP_404_NOT_FOUND,
                 )
 
         if "sku" in cambios and cambios["sku"] != producto.sku:
             producto_mismo_sku = self.repo.obtener_por_sku(cambios["sku"])
             if producto_mismo_sku is not None and producto_mismo_sku.id != producto.id:
-                raise ConflictoNegocioError(
-                    f"Ya existe otro producto activo con el SKU '{cambios['sku']}'"
+                raise AppError(
+                    codigo="MD-PROD-001",
+                    mensaje="Ya existe un producto registrado con ese código SKU.",
+                    status_code=status.HTTP_409_CONFLICT,
                 )
 
         for campo, valor in cambios.items():
@@ -96,9 +123,13 @@ class ProductoService:
             return producto
         except IntegrityError as exc:
             self.db.rollback()
-            logger.warning("Conflicto de integridad al actualizar producto id=%s: %s", producto_id, exc)
-            raise ConflictoNegocioError(
-                "Conflicto de unicidad: el SKU ingresado ya está registrado en el sistema"
+            logger.warning(
+                "Conflicto de integridad al actualizar producto id=%s", producto_id
+            )
+            raise AppError(
+                codigo="MD-PROD-001",
+                mensaje="Ya existe un producto registrado con ese código SKU.",
+                status_code=status.HTTP_409_CONFLICT,
             ) from exc
         except Exception:
             self.db.rollback()

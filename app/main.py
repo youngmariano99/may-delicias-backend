@@ -11,7 +11,10 @@ from app.core.database import get_db
 from app.core.exceptions import construir_respuesta_error, registrar_exception_handlers
 from app.core.logging import logger, request_id_ctx, setup_logging
 from app.core.middleware import RequestIDMiddleware
+from app.routers.categorias import router as categorias_router
+from app.routers.insumos import router as insumos_router
 from app.routers.productos import router as productos_router
+from app.routers.proveedores import router as proveedores_router
 from app.routers.ventas import router as ventas_router
 
 settings = get_settings()
@@ -44,7 +47,10 @@ app.add_middleware(
 
 registrar_exception_handlers(app)
 
+app.include_router(categorias_router)
+app.include_router(insumos_router)
 app.include_router(productos_router)
+app.include_router(proveedores_router)
 app.include_router(ventas_router)
 
 

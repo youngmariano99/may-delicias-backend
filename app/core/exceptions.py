@@ -63,6 +63,18 @@ def _extraer_campos_invalidos(errors: list[dict[str, Any]]) -> list[dict[str, st
     return campos
 
 
+def _resolver_codigo_validacion(errors: list[dict[str, Any]]) -> tuple[str, str]:
+    """Usa el código de dominio MD-XXXX-NNN si Pydantic emitió un PydanticCustomError."""
+    for err in errors:
+        err_type = str(err.get("type", ""))
+        if err_type.startswith("MD-"):
+            return err_type, str(err.get("msg", "Algunos datos ingresados no son válidos."))
+    return (
+        "MD-CORE-001",
+        "Algunos datos ingresados no son válidos. Revisá los campos marcados.",
+    )
+
+
 def _obtener_request_id(request: Request) -> str:
     return getattr(request.state, "request_id", None) or request_id_ctx.get()
 
@@ -92,16 +104,19 @@ def registrar_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: RequestValidationError
     ) -> JSONResponse:
         req_id = _obtener_request_id(request)
-        campos = _extraer_campos_invalidos(list(exc.errors()))
+        raw_errors = list(exc.errors())
+        codigo, mensaje = _resolver_codigo_validacion(raw_errors)
+        campos = _extraer_campos_invalidos(raw_errors)
         logger.warning(
-            "Error de validación MD-CORE-001 en %s %s (%d campos inválidos)",
+            "Error de validación %s en %s %s (%d campos inválidos)",
+            codigo,
             request.method,
             request.url.path,
             len(campos),
         )
         return construir_respuesta_error(
-            codigo="MD-CORE-001",
-            mensaje="Algunos datos ingresados no son válidos. Revisá los campos marcados.",
+            codigo=codigo,
+            mensaje=mensaje,
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             request_id=req_id,
             campos=campos,
@@ -112,16 +127,19 @@ def registrar_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: ValidationError
     ) -> JSONResponse:
         req_id = _obtener_request_id(request)
-        campos = _extraer_campos_invalidos(list(exc.errors()))
+        raw_errors = list(exc.errors())
+        codigo, mensaje = _resolver_codigo_validacion(raw_errors)
+        campos = _extraer_campos_invalidos(raw_errors)
         logger.warning(
-            "Error de validación Pydantic MD-CORE-001 en %s %s (%d campos inválidos)",
+            "Error de validación Pydantic %s en %s %s (%d campos inválidos)",
+            codigo,
             request.method,
             request.url.path,
             len(campos),
         )
         return construir_respuesta_error(
-            codigo="MD-CORE-001",
-            mensaje="Algunos datos ingresados no son válidos. Revisá los campos marcados.",
+            codigo=codigo,
+            mensaje=mensaje,
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             request_id=req_id,
             campos=campos,
