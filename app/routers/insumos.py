@@ -8,7 +8,9 @@ from app.schemas.insumo import (
     InsumoResponse,
     InsumoUpdate,
 )
+from app.schemas.staging import StagingLoteCreate, StagingResumenResponse
 from app.services.insumo_service import InsumoService
+from app.services.staging_service import StagingService
 
 router = APIRouter(prefix="/insumos", tags=["Insumos"])
 
@@ -28,6 +30,57 @@ def listar_insumos(
     """Devuelve el listado de insumos activos (eliminado_en IS NULL)."""
     service = InsumoService(db)
     return service.listar_insumos(proveedor_habitual_id=proveedor_habitual_id)
+
+
+@router.get(
+    "/staging",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Auditar lote actual en staging_precios_proveedor",
+)
+def obtener_resumen_staging(
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Devuelve el resumen de filas válidas y observadas cargadas en staging."""
+    service = StagingService(db)
+    return service.obtener_resumen_actual()
+
+
+@router.post(
+    "/staging",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ingestar filas crudas de lista de precios en staging_precios_proveedor",
+    responses={
+        422: {"description": "Payload vacío o longitudes fuera de límite (MD-CORE-001)"},
+    },
+)
+def ingestar_staging_precios(
+    datos: StagingLoteCreate,
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Guarda filas crudas en VARCHAR y retorna detalle de válidas y observadas."""
+    service = StagingService(db)
+    return service.ingestar_lote(datos)
+
+
+@router.post(
+    "/staging/validar",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Validar lote actual en staging previo al UPSERT",
+    responses={
+        400: {
+            "description": "Existen filas observadas/precios inválidos en staging (MD-INSU-004)"
+        },
+    },
+)
+def validar_lote_staging(
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Valida el lote en staging; retorna 400 MD-INSU-004 si hay filas inválidas sin tocar insumos."""
+    service = StagingService(db)
+    return service.validar_lote_actual()
 
 
 @router.get(
