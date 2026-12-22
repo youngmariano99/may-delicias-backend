@@ -4,6 +4,7 @@ from app.models.cliente import Cliente
 from app.models.insumo import HistorialPrecioInsumo, Insumo
 from app.models.producto import Producto
 from app.models.proveedor import Proveedor
+from app.models.receta import RecetaInsumo
 from app.models.staging import StagingPrecioProveedor
 from app.models.venta import MovimientoStock, Venta, VentaItem
 
@@ -14,6 +15,7 @@ __all__ = [
     "HistorialPrecioInsumo",
     "Producto",
     "Proveedor",
+    "RecetaInsumo",
     "StagingPrecioProveedor",
     "Venta",
     "VentaItem",

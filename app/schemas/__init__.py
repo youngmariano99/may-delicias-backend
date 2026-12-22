@@ -16,6 +16,11 @@ from app.schemas.proveedor import (
     ProveedorResponse,
     ProveedorUpdate,
 )
+from app.schemas.receta import (
+    RecetaInsumoCreate,
+    RecetaInsumoResponse,
+    RecetaInsumoUpdate,
+)
 from app.schemas.staging import (
     StagingFilaCreate,
     StagingFilaValidada,
@@ -45,6 +50,9 @@ __all__ = [
     "ProveedorCreate",
     "ProveedorUpdate",
     "ProveedorResponse",
+    "RecetaInsumoCreate",
+    "RecetaInsumoUpdate",
+    "RecetaInsumoResponse",
     "StagingFilaCreate",
     "StagingLoteCreate",
     "StagingFilaValidada",
