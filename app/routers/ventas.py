@@ -1,13 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.venta import VentaCreate, VentaResponse
-from app.services.producto_service import (
-    ConflictoNegocioError,
-    RecursoNoEncontradoError,
-)
-from app.services.venta_service import StockInsuficienteError, VentaService
+from app.services.venta_service import VentaService
 
 router = APIRouter(prefix="/ventas", tags=["Ventas"])
 
@@ -16,33 +12,28 @@ router = APIRouter(prefix="/ventas", tags=["Ventas"])
     "",
     response_model=VentaResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Registrar una venta completa en transacción ACID",
+    summary="Registrar un pedido/venta ACID con congelamiento de precio/costo y TICKET_X",
     responses={
-        400: {"description": "Stock insuficiente o producto inactivo"},
-        404: {"description": "Cliente asociado no encontrado o inactivo"},
-        409: {"description": "Conflicto por clave de idempotencia duplicada"},
+        400: {
+            "description": (
+                "Ítems inválidos (MD-VENT-002), stock insuficiente (MD-VENT-003) "
+                "o seña mayor al total (MD-VENT-004)"
+            )
+        },
+        404: {
+            "description": "Cliente (MD-CLIC-001) o producto (MD-CORE-004) inexistente/desactivado"
+        },
+        409: {"description": "Clave de idempotencia duplicada (MD-VENT-001)"},
+        422: {"description": "Medio de pago no reconocido (MD-CLIC-003) o validación inválida"},
     },
 )
 def crear_venta(
     datos: VentaCreate,
     db: Session = Depends(get_db),
 ) -> VentaResponse:
-    """Registra una venta, desglosa IVA 21%, descuenta stock atómicamente y audita movimientos."""
+    """Registra una venta congelando precio_unitario y costo_unitario y descontando stock si controla_stock=True."""
     service = VentaService(db)
-    try:
-        return service.crear_venta(datos)
-    except StockInsuficienteError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
-        ) from exc
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
-    except ConflictoNegocioError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exc)
-        ) from exc
+    return service.crear_venta(datos)
 
 
 @router.get(
@@ -50,17 +41,12 @@ def crear_venta(
     response_model=VentaResponse,
     status_code=status.HTTP_200_OK,
     summary="Obtener una venta por ID con su detalle de ítems",
-    responses={404: {"description": "Venta no encontrada"}},
+    responses={404: {"description": "Venta no encontrada (MD-CORE-004)"}},
 )
 def obtener_venta(
     venta_id: int = Path(..., gt=0, description="ID de la venta"),
     db: Session = Depends(get_db),
 ) -> VentaResponse:
-    """Devuelve la cabecera fiscal y el detalle de ítems de una venta registrada."""
+    """Devuelve la cabecera y el detalle congelado de una venta registrada."""
     service = VentaService(db)
-    try:
-        return service.obtener_venta(venta_id)
-    except RecursoNoEncontradoError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
-        ) from exc
+    return service.obtener_venta(venta_id)

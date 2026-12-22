@@ -40,34 +40,35 @@ class VentaRepository:
         )
         return self.db.scalar(stmt)
 
+    def obtener_productos_activos(
+        self, producto_ids: list[int]
+    ) -> dict[int, Producto]:
+        """Carga los productos activos requeridos para la venta en una sola consulta."""
+        if not producto_ids:
+            return {}
+        stmt = select(Producto).where(
+            Producto.id.in_(producto_ids),
+            Producto.eliminado_en.is_(None),
+        )
+        return {prod.id: prod for prod in self.db.scalars(stmt).all()}
+
     def descontar_stock_atomico(
         self, producto_id: int, cantidad: Decimal
-    ) -> tuple[Decimal, Decimal] | None:
-        """Descuenta stock de forma atómica evitando negativos por concurrencia.
-
-        Ejecuta:
-            UPDATE productos
-            SET stock_actual = stock_actual - :cantidad
-            WHERE id = :id AND eliminado_en IS NULL AND stock_actual >= :cantidad
-            RETURNING stock_actual, precio_venta
-
-        Retorna (saldo_resultante, precio_venta) si hubo stock suficiente, o None.
-        """
+    ) -> Decimal | None:
+        """Descuenta stock atómicamente solo cuando existe stock suficiente (>= cantidad)."""
         stmt = (
             update(Producto)
             .where(
                 Producto.id == producto_id,
                 Producto.eliminado_en.is_(None),
+                Producto.controla_stock.is_(True),
                 Producto.stock_actual >= cantidad,
             )
             .values(stock_actual=Producto.stock_actual - cantidad)
-            .returning(Producto.stock_actual, Producto.precio_venta)
+            .returning(Producto.stock_actual)
             .execution_options(synchronize_session=False)
         )
-        row = self.db.execute(stmt).first()
-        if row is None:
-            return None
-        return row.stock_actual, row.precio_venta
+        return self.db.execute(stmt).scalar_one_or_none()
 
     def crear_venta(self, venta: Venta) -> Venta:
         """Inserta la cabecera de la venta en la sesión y hace flush para obtener su ID."""
@@ -85,6 +86,8 @@ class VentaRepository:
         self, movimientos: list[MovimientoStock]
     ) -> list[MovimientoStock]:
         """Inserta el lote de movimientos de stock append-only y hace flush."""
+        if not movimientos:
+            return []
         self.db.add_all(movimientos)
         self.db.flush()
         return movimientos
