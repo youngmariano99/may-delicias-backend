@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 MEDIOS_PAGO_PERMITIDOS = frozenset(
@@ -62,6 +62,37 @@ class VentaCreate(BaseModel):
                 "Medio de pago no reconocido por el sistema.",
             )
         return valor
+
+
+class VentaEstadoUpdate(BaseModel):
+    """DTO estricto para actualizar únicamente estados operativos/pago de una venta."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    estado_pedido: Literal["PENDIENTE", "ENTREGADO", "CANCELADO"] | None = None
+    estado_pago: Literal["PENDIENTE", "SENA", "PAGADO"] | None = None
+    medio_pago: str | None = None
+    monto_sena: Decimal | None = Field(default=None, ge=0)
+
+    @field_validator("medio_pago")
+    @classmethod
+    def validar_medio_pago(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        if valor not in MEDIOS_PAGO_PERMITIDOS:
+            raise PydanticCustomError(
+                "MD-CLIC-003",
+                "Medio de pago no reconocido por el sistema.",
+            )
+        return valor
+
+    @model_validator(mode="after")
+    def validar_campos_no_nulos(self) -> "VentaEstadoUpdate":
+        """Impide asignar null explícitamente a columnas NOT NULL (estado_pedido, estado_pago, monto_sena)."""
+        for campo in ("estado_pedido", "estado_pago", "monto_sena"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"El campo '{campo}' no puede ser nulo")
+        return self
 
 
 class VentaItemResponse(BaseModel):

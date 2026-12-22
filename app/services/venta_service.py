@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import status
@@ -8,7 +9,7 @@ from app.core.exceptions import AppError
 from app.core.logging import logger
 from app.models.venta import MovimientoStock, Venta, VentaItem
 from app.repositories.venta_repository import VentaRepository
-from app.schemas.venta import VentaCreate
+from app.schemas.venta import VentaCreate, VentaEstadoUpdate
 from app.services.costeo_service import CosteoService
 
 _CERO = Decimal("0.00")
@@ -50,6 +51,75 @@ class VentaService:
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         return venta
+
+    def listar_ventas(
+        self,
+        *,
+        fecha_desde: date | None = None,
+        fecha_hasta: date | None = None,
+        estado_pedido: str | None = None,
+        estado_pago: str | None = None,
+        cliente_id: int | None = None,
+        skip: int = 0,
+        limit: int = 50,
+    ) -> list[Venta]:
+        """Lista pedidos/ventas ordenados por creado_en DESC aplicando filtros opcionales."""
+        return self.repo.listar_filtradas(
+            fecha_desde=fecha_desde,
+            fecha_hasta=fecha_hasta,
+            estado_pedido=estado_pedido,
+            estado_pago=estado_pago,
+            cliente_id=cliente_id,
+            skip=skip,
+            limit=limit,
+        )
+
+    def actualizar_estado_venta(
+        self, venta_id: int, datos: VentaEstadoUpdate
+    ) -> Venta:
+        """Actualiza solo estado_pedido, estado_pago, medio_pago y monto_sena (total inmutable)."""
+        venta = self.obtener_venta(venta_id)
+        cambios = datos.model_dump(exclude_unset=True)
+        if not cambios:
+            return venta
+
+        nuevo_estado_pedido = cambios.get("estado_pedido")
+        if venta.estado_pedido == "CANCELADO" and nuevo_estado_pedido == "ENTREGADO":
+            raise AppError(
+                codigo="MD-VENT-007",
+                mensaje="Transición de estado de pedido no permitida.",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if "monto_sena" in cambios:
+            monto_sena = Decimal(cambios["monto_sena"]).quantize(
+                _DOS_DECIMALES, rounding=ROUND_HALF_UP
+            )
+            if monto_sena > venta.total:
+                raise AppError(
+                    codigo="MD-VENT-004",
+                    mensaje="El monto de la seña no puede superar el total del pedido.",
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                )
+            cambios["monto_sena"] = monto_sena
+
+        for campo, valor in cambios.items():
+            setattr(venta, campo, valor)
+
+        try:
+            self.repo.actualizar_estado(venta)
+            self.db.commit()
+            self.db.refresh(venta)
+            logger.info(
+                "Estado de venta actualizado: id=%s estado_pedido=%s estado_pago=%s",
+                venta.id,
+                venta.estado_pedido,
+                venta.estado_pago,
+            )
+            return venta
+        except Exception:
+            self.db.rollback()
+            raise
 
     def crear_venta(self, datos: VentaCreate) -> Venta:
         """Registra un pedido/venta en una única transacción ACID con congelamiento histórico."""

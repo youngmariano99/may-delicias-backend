@@ -1,9 +1,11 @@
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.main import app
 from app.models.venta import MovimientoStock, Venta, VentaItem
 
 
@@ -305,3 +307,137 @@ def test_venta_validaciones_negocio_sena_items_cliente_y_medio_pago(
     resp_get_404 = client.get("/ventas/999999")
     assert resp_get_404.status_code == 404
     assert resp_get_404.json()["error"]["codigo"] == "MD-CORE-004"
+
+
+def test_patch_estado_venta_actualiza_permitidos_y_valida_transiciones_y_sena(
+    client: TestClient,
+) -> None:
+    """PATCH /ventas/{id}/estado actualiza solo estados/seña/medio y bloquea MD-VENT-004 y MD-VENT-007."""
+    # Venta 28 del seed: PENDIENTE / PENDIENTE
+    antes = client.get("/ventas/28").json()
+    assert antes["estado_pedido"] == "PENDIENTE"
+    assert antes["estado_pago"] == "PENDIENTE"
+    total_original = Decimal(antes["total"])
+    clave_original = antes["clave_idempotencia"]
+
+    # Actualizar estado_pago a SENA con medio_pago y monto_sena válido
+    resp_sena = client.patch(
+        "/ventas/28/estado",
+        json={
+            "estado_pago": "SENA",
+            "medio_pago": "MERCADO_PAGO",
+            "monto_sena": "5000.00",
+        },
+    )
+    assert resp_sena.status_code == 200
+    act = resp_sena.json()
+    assert act["estado_pedido"] == "PENDIENTE"
+    assert act["estado_pago"] == "SENA"
+    assert act["medio_pago"] == "MERCADO_PAGO"
+    assert Decimal(act["monto_sena"]) == Decimal("5000.00")
+    # Inmutables preservados
+    assert Decimal(act["total"]) == total_original
+    assert act["clave_idempotencia"] == clave_original
+
+    # Pasar a ENTREGADO y PAGADO
+    resp_entregado = client.patch(
+        "/ventas/28/estado",
+        json={"estado_pedido": "ENTREGADO", "estado_pago": "PAGADO"},
+    )
+    assert resp_entregado.status_code == 200
+    assert resp_entregado.json()["estado_pedido"] == "ENTREGADO"
+    assert resp_entregado.json()["estado_pago"] == "PAGADO"
+
+    # Intentar alterar campos inmutables (total o clave_idempotencia) -> 422 extra="forbid"
+    resp_inmutable = client.patch("/ventas/28/estado", json={"total": "1.00"})
+    assert resp_inmutable.status_code == 422
+    assert resp_inmutable.json()["error"]["codigo"] == "MD-CORE-001"
+
+    # monto_sena > total -> 400 MD-VENT-004
+    resp_sena_alta = client.patch(
+        "/ventas/28/estado",
+        json={"monto_sena": str(total_original + Decimal("1.00"))},
+    )
+    assert resp_sena_alta.status_code == 400
+    assert resp_sena_alta.json()["error"]["codigo"] == "MD-VENT-004"
+    assert (
+        resp_sena_alta.json()["error"]["mensaje"]
+        == "El monto de la seña no puede superar el total del pedido."
+    )
+
+    # Venta 30 del seed está CANCELADO -> pasar a ENTREGADO devuelve 400 MD-VENT-007
+    assert client.get("/ventas/30").json()["estado_pedido"] == "CANCELADO"
+    resp_transicion = client.patch(
+        "/ventas/30/estado", json={"estado_pedido": "ENTREGADO"}
+    )
+    assert resp_transicion.status_code == 400
+    assert resp_transicion.json()["error"]["codigo"] == "MD-VENT-007"
+    assert (
+        resp_transicion.json()["error"]["mensaje"]
+        == "Transición de estado de pedido no permitida."
+    )
+
+    # Venta inexistente -> 404 MD-CORE-004
+    resp_404 = client.patch(
+        "/ventas/999999/estado", json={"estado_pedido": "ENTREGADO"}
+    )
+    assert resp_404.status_code == 404
+    assert resp_404.json()["error"]["codigo"] == "MD-CORE-004"
+
+
+def test_listar_ventas_filtrado_por_fecha_estados_y_cliente_ordenado_desc(
+    client: TestClient,
+) -> None:
+    """GET /ventas filtra por fecha, estado_pedido, estado_pago y cliente_id en orden creado_en DESC."""
+    resp_todas = client.get("/ventas")
+    assert resp_todas.status_code == 200
+    todas = resp_todas.json()
+    assert len(todas) == 30
+    fechas = [datetime.fromisoformat(v["creado_en"]) for v in todas]
+    assert fechas == sorted(fechas, reverse=True)
+
+    # Filtro por estado_pedido
+    pendientes = client.get("/ventas?estado_pedido=PENDIENTE").json()
+    assert len(pendientes) == 5
+    assert all(v["estado_pedido"] == "PENDIENTE" for v in pendientes)
+
+    canceladas = client.get("/ventas?estado_pedido=CANCELADO").json()
+    assert len(canceladas) == 1
+    assert canceladas[0]["id"] == 30
+
+    # Filtro combinado estado_pedido + estado_pago
+    senadas = client.get("/ventas?estado_pedido=PENDIENTE&estado_pago=SENA").json()
+    assert len(senadas) == 3
+    assert all(v["estado_pago"] == "SENA" for v in senadas)
+
+    # Filtro por cliente_id
+    cliente_1 = client.get("/ventas?cliente_id=1").json()
+    assert len(cliente_1) >= 1
+    assert all(v["cliente_id"] == 1 for v in cliente_1)
+
+    # Filtro por rango de fechas (ventana de 5 días hasta la venta más reciente)
+    fecha_max = fechas[0].astimezone(UTC).date()
+    desde = (fecha_max - timedelta(days=5)).isoformat()
+    hasta = fecha_max.isoformat()
+    recientes = client.get(f"/ventas?fecha_desde={desde}&fecha_hasta={hasta}").json()
+    assert 1 <= len(recientes) < 30
+    fechas_rec = [datetime.fromisoformat(v["creado_en"]) for v in recientes]
+    assert fechas_rec == sorted(fechas_rec, reverse=True)
+    assert all(
+        (fecha_max - timedelta(days=5)) <= f.astimezone(UTC).date() <= fecha_max
+        for f in fechas_rec
+    )
+
+
+def test_no_existe_endpoint_delete_ventas_append_only(client: TestClient) -> None:
+    """Valida inmutabilidad Append-Only: no existe ruta DELETE /ventas ni DELETE /ventas/{id}."""
+    assert client.delete("/ventas").status_code == 405
+    assert client.delete("/ventas/1").status_code == 405
+
+    rutas_delete_ventas = [
+        route
+        for route in app.routes
+        if getattr(route, "path", "").startswith("/ventas")
+        and "DELETE" in (getattr(route, "methods", None) or set())
+    ]
+    assert rutas_delete_ventas == []

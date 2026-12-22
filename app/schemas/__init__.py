@@ -34,6 +34,7 @@ from app.schemas.staging import (
 )
 from app.schemas.venta import (
     VentaCreate,
+    VentaEstadoUpdate,
     VentaItemCreate,
     VentaItemResponse,
     VentaResponse,
@@ -69,6 +70,7 @@ __all__ = [
     "StagingProcesarResponse",
     "VentaItemCreate",
     "VentaCreate",
+    "VentaEstadoUpdate",
     "VentaItemResponse",
     "VentaResponse",
 ]
