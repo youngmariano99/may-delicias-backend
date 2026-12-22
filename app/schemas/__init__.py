@@ -6,9 +6,11 @@ from app.schemas.categoria import (
 )
 from app.schemas.insumo import (
     HistorialPrecioInsumoResponse,
+    ImpactoPrecioInsumoResponse,
     InsumoCreate,
     InsumoResponse,
     InsumoUpdate,
+    ProductoAfectadoImpactoResponse,
 )
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
 from app.schemas.proveedor import (
@@ -44,6 +46,8 @@ __all__ = [
     "InsumoUpdate",
     "InsumoResponse",
     "HistorialPrecioInsumoResponse",
+    "ProductoAfectadoImpactoResponse",
+    "ImpactoPrecioInsumoResponse",
     "ProductoCreate",
     "ProductoUpdate",
     "ProductoResponse",

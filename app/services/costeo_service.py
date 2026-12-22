@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import AppError
 from app.models.producto import Producto
 from app.repositories.receta_repository import RecetaRepository
+from app.schemas.insumo import (
+    ImpactoPrecioInsumoResponse,
+    ProductoAfectadoImpactoResponse,
+)
 from app.schemas.producto import ProductoResponse
 
 _CERO = Decimal("0")
@@ -97,19 +101,33 @@ class CosteoService:
         return margen.quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
 
     @staticmethod
-    def _a_items_costeo(filas: Sequence[dict]) -> list[ItemRecetaCosteo]:
-        return [
-            ItemRecetaCosteo(
-                cantidad_tanda=(
-                    Decimal(fila["cantidad_tanda"])
-                    if fila["cantidad_tanda"] is not None
-                    else None
-                ),
-                merma_pct=Decimal(fila["merma_pct"]),
-                costo_reposicion=Decimal(fila["costo_reposicion"]),
+    def _a_items_costeo(
+        filas: Sequence[dict],
+        *,
+        override_insumo_id: int | None = None,
+        override_costo: Decimal | None = None,
+    ) -> list[ItemRecetaCosteo]:
+        items: list[ItemRecetaCosteo] = []
+        for fila in filas:
+            costo = (
+                override_costo
+                if override_insumo_id is not None
+                and override_costo is not None
+                and int(fila["insumo_id"]) == override_insumo_id
+                else Decimal(fila["costo_reposicion"])
             )
-            for fila in filas
-        ]
+            items.append(
+                ItemRecetaCosteo(
+                    cantidad_tanda=(
+                        Decimal(fila["cantidad_tanda"])
+                        if fila["cantidad_tanda"] is not None
+                        else None
+                    ),
+                    merma_pct=Decimal(fila["merma_pct"]),
+                    costo_reposicion=costo,
+                )
+            )
+        return items
 
     def enriquecer_producto(
         self,
@@ -161,3 +179,81 @@ class CosteoService:
             )
             for prod in productos
         ]
+
+    def previsualizar_impacto_insumo(
+        self, insumo_id: int, nuevo_costo: Decimal
+    ) -> ImpactoPrecioInsumoResponse:
+        """Simula el impacto en costos y márgenes de un nuevo_costo sin persistir cambios."""
+        if not nuevo_costo.is_finite() or nuevo_costo < _CERO:
+            raise AppError(
+                codigo="MD-INSU-003",
+                mensaje="El costo de reposición no puede ser negativo.",
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            )
+
+        assert self.receta_repo is not None
+        insumo = self.receta_repo.obtener_insumo_activo(insumo_id)
+        if insumo is None:
+            raise AppError(
+                codigo="MD-CORE-004",
+                mensaje="El registro solicitado no existe o fue desactivado.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        nuevo_costo_norm = nuevo_costo.quantize(_DOS_DECIMALES, rounding=ROUND_HALF_UP)
+        productos = self.receta_repo.listar_productos_activos_por_insumo(insumo_id)
+        recetas_por_producto = self.receta_repo.listar_por_productos(
+            [prod.id for prod in productos]
+        )
+
+        afectados: list[ProductoAfectadoImpactoResponse] = []
+        for prod in productos:
+            filas = recetas_por_producto.get(prod.id, [])
+            items_actuales = self._a_items_costeo(filas)
+            items_proyectados = self._a_items_costeo(
+                filas,
+                override_insumo_id=insumo_id,
+                override_costo=nuevo_costo_norm,
+            )
+            costo_actual = self.calcular_costo_vigente(
+                rinde_unidades=prod.rinde_unidades,
+                costo_unitario_manual=prod.costo_unitario_manual,
+                items_receta=items_actuales,
+            )
+            costo_proyectado = self.calcular_costo_vigente(
+                rinde_unidades=prod.rinde_unidades,
+                costo_unitario_manual=prod.costo_unitario_manual,
+                items_receta=items_proyectados,
+            )
+            diferencia = (
+                (costo_proyectado - costo_actual).quantize(
+                    _DOS_DECIMALES, rounding=ROUND_HALF_UP
+                )
+                if costo_actual is not None and costo_proyectado is not None
+                else None
+            )
+            afectados.append(
+                ProductoAfectadoImpactoResponse(
+                    producto_id=prod.id,
+                    sku=prod.sku,
+                    nombre=prod.nombre,
+                    precio_venta=prod.precio_venta,
+                    costo_actual=costo_actual,
+                    costo_proyectado=costo_proyectado,
+                    diferencia_costo=diferencia,
+                    margen_actual_pct=self.calcular_margen_pct(
+                        prod.precio_venta, costo_actual
+                    ),
+                    margen_proyectado_pct=self.calcular_margen_pct(
+                        prod.precio_venta, costo_proyectado
+                    ),
+                )
+            )
+
+        return ImpactoPrecioInsumoResponse(
+            insumo_id=insumo.id,
+            insumo_nombre=insumo.nombre,
+            costo_actual=insumo.costo_reposicion,
+            nuevo_costo=nuevo_costo_norm,
+            productos_afectados=afectados,
+        )

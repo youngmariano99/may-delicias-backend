@@ -1,9 +1,12 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.insumo import (
     HistorialPrecioInsumoResponse,
+    ImpactoPrecioInsumoResponse,
     InsumoCreate,
     InsumoResponse,
     InsumoUpdate,
@@ -13,6 +16,7 @@ from app.schemas.staging import (
     StagingProcesarResponse,
     StagingResumenResponse,
 )
+from app.services.costeo_service import CosteoService
 from app.services.insumo_service import InsumoService
 from app.services.staging_service import StagingService
 
@@ -197,3 +201,25 @@ def listar_historial_precios_insumo(
     """Retorna la evolución cronológica descendente de precios del insumo."""
     service = InsumoService(db)
     return service.listar_historial_por_insumo(insumo_id)
+
+
+@router.get(
+    "/{insumo_id}/productos-afectados",
+    response_model=ImpactoPrecioInsumoResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Previsualizar impacto de un nuevo costo de insumo en productos y márgenes",
+    responses={
+        404: {"description": "Insumo no encontrado o desactivado (MD-CORE-004)"},
+        422: {"description": "Nuevo costo negativo (MD-INSU-003) o formato inválido"},
+    },
+)
+def previsualizar_productos_afectados(
+    insumo_id: int = Path(..., gt=0, description="ID del insumo activo"),
+    nuevo_costo: Decimal = Query(
+        ..., description="Nuevo costo de reposición proyectado (>= 0 en Decimal)"
+    ),
+    db: Session = Depends(get_db),
+) -> ImpactoPrecioInsumoResponse:
+    """Devuelve costo actual, proyectado y margen proyectado por producto sin persistir."""
+    service = CosteoService(db)
+    return service.previsualizar_impacto_insumo(insumo_id, nuevo_costo)

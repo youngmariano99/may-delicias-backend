@@ -76,6 +76,19 @@ class RecetaRepository:
             agrupado[int(row["producto_id"])].append(dict(row))
         return agrupado
 
+    def listar_productos_activos_por_insumo(self, insumo_id: int) -> list[Producto]:
+        """Retorna los productos activos que incluyen el insumo en su receta."""
+        stmt = (
+            select(Producto)
+            .join(RecetaInsumo, RecetaInsumo.producto_id == Producto.id)
+            .where(
+                RecetaInsumo.insumo_id == insumo_id,
+                Producto.eliminado_en.is_(None),
+            )
+            .order_by(Producto.nombre.asc(), Producto.id.asc())
+        )
+        return list(self.db.scalars(stmt).all())
+
     def obtener_item(self, producto_id: int, insumo_id: int) -> RecetaInsumo | None:
         """Obtiene el modelo ORM RecetaInsumo por clave compuesta (producto_id, insumo_id)."""
         stmt = select(RecetaInsumo).where(
