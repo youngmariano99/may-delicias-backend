@@ -20,6 +20,8 @@ from app.schemas.staging import (
     StagingFilaCreate,
     StagingFilaValidada,
     StagingLoteCreate,
+    StagingProcesarItemResponse,
+    StagingProcesarResponse,
     StagingResumenResponse,
 )
 from app.schemas.venta import (
@@ -47,6 +49,8 @@ __all__ = [
     "StagingLoteCreate",
     "StagingFilaValidada",
     "StagingResumenResponse",
+    "StagingProcesarItemResponse",
+    "StagingProcesarResponse",
     "VentaItemCreate",
     "VentaCreate",
     "VentaItemResponse",

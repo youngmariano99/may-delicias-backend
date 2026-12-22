@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -56,3 +57,27 @@ class StagingResumenResponse(BaseModel):
     total_observadas: int
     filas_validas: list[StagingFilaValidada]
     filas_observadas: list[StagingFilaValidada]
+
+
+class StagingProcesarItemResponse(BaseModel):
+    """Resultado individual de un insumo procesado vía UPSERT desde staging."""
+
+    insumo_id: int
+    external_id: str
+    nombre: str
+    proveedor_id: int | None
+    costo_anterior: Decimal | None
+    costo_nuevo: Decimal
+    accion: Literal["CREADO", "ACTUALIZADO", "SIN_CAMBIOS"]
+
+
+class StagingProcesarResponse(BaseModel):
+    """Resumen transaccional del procesamiento UPSERT desde staging_precios_proveedor."""
+
+    total_procesadas: int
+    creados: int
+    actualizados: int
+    sin_cambios: int
+    historial_registrado: int
+    filas_staging_limpiadas: int
+    detalle: list[StagingProcesarItemResponse]

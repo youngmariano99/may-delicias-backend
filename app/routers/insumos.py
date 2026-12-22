@@ -8,7 +8,11 @@ from app.schemas.insumo import (
     InsumoResponse,
     InsumoUpdate,
 )
-from app.schemas.staging import StagingLoteCreate, StagingResumenResponse
+from app.schemas.staging import (
+    StagingLoteCreate,
+    StagingProcesarResponse,
+    StagingResumenResponse,
+)
 from app.services.insumo_service import InsumoService
 from app.services.staging_service import StagingService
 
@@ -81,6 +85,25 @@ def validar_lote_staging(
     """Valida el lote en staging; retorna 400 MD-INSU-004 si hay filas inválidas sin tocar insumos."""
     service = StagingService(db)
     return service.validar_lote_actual()
+
+
+@router.post(
+    "/staging/procesar",
+    response_model=StagingProcesarResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Procesar lote staging mediante UPSERT ACID y registrar historial de precios",
+    responses={
+        400: {
+            "description": "Existen filas observadas/precios inválidos en staging (MD-INSU-004)"
+        },
+    },
+)
+def procesar_lote_staging(
+    db: Session = Depends(get_db),
+) -> StagingProcesarResponse:
+    """Ejecuta INSERT ... ON CONFLICT (external_id) DO UPDATE, registra historial y limpia staging."""
+    service = StagingService(db)
+    return service.procesar_lote()
 
 
 @router.get(

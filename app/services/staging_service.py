@@ -5,11 +5,14 @@ from fastapi import status
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import AppError
+from app.models.insumo import HistorialPrecioInsumo
 from app.models.staging import StagingPrecioProveedor
 from app.repositories.staging_repository import StagingRepository
 from app.schemas.staging import (
     StagingFilaValidada,
     StagingLoteCreate,
+    StagingProcesarItemResponse,
+    StagingProcesarResponse,
     StagingResumenResponse,
 )
 
@@ -165,3 +168,126 @@ class StagingService:
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         return resumen
+
+    def procesar_lote(self) -> StagingProcesarResponse:
+        """Ejecuta UPSERT ACID por external_id, registra historial de precios y limpia staging."""
+        resumen = self.validar_lote_actual()
+        if not resumen.filas_validas:
+            return StagingProcesarResponse(
+                total_procesadas=0,
+                creados=0,
+                actualizados=0,
+                sin_cambios=0,
+                historial_registrado=0,
+                filas_staging_limpiadas=0,
+                detalle=[],
+            )
+
+        # Deduplicar por external_id_limpio conservando la última fila del lote (orden id ASC)
+        filas_unicas: dict[str, StagingFilaValidada] = {}
+        staging_ids: list[int] = []
+        for fila in resumen.filas_validas:
+            assert fila.external_id_limpio is not None
+            staging_ids.append(fila.id)
+            filas_unicas[fila.external_id_limpio] = fila
+
+        try:
+            proveedores_por_nombre = self.repo.obtener_mapa_proveedores_activos()
+            existentes = self.repo.obtener_insumos_por_external_ids(
+                list(filas_unicas.keys())
+            )
+
+            detalle: list[StagingProcesarItemResponse] = []
+            historial_a_insertar: list[HistorialPrecioInsumo] = []
+            creados = 0
+            actualizados = 0
+            sin_cambios = 0
+
+            for ext_id, fila in filas_unicas.items():
+                assert fila.nombre_limpio is not None
+                assert fila.precio_decimal is not None
+
+                proveedor_id = (
+                    proveedores_por_nombre.get(fila.proveedor_limpio.lower())
+                    if fila.proveedor_limpio
+                    else None
+                )
+                previo = existentes.get(ext_id)
+                costo_anterior = previo["costo_reposicion"] if previo else None
+
+                resultado = self.repo.upsert_insumo(
+                    external_id=ext_id,
+                    nombre=fila.nombre_limpio,
+                    costo_reposicion=fila.precio_decimal,
+                    proveedor_habitual_id=proveedor_id,
+                )
+
+                insumo_id = int(resultado["id"])
+                proveedor_final = resultado["proveedor_habitual_id"]
+                costo_nuevo = Decimal(resultado["costo_reposicion"])
+
+                if previo is None:
+                    accion = "CREADO"
+                    creados += 1
+                    historial_a_insertar.append(
+                        HistorialPrecioInsumo(
+                            insumo_id=insumo_id,
+                            proveedor_id=proveedor_final,
+                            compra_id=None,
+                            precio_unitario=costo_nuevo,
+                        )
+                    )
+                elif costo_anterior != costo_nuevo:
+                    accion = "ACTUALIZADO"
+                    actualizados += 1
+                    historial_a_insertar.append(
+                        HistorialPrecioInsumo(
+                            insumo_id=insumo_id,
+                            proveedor_id=proveedor_final,
+                            compra_id=None,
+                            precio_unitario=costo_nuevo,
+                        )
+                    )
+                else:
+                    accion = "SIN_CAMBIOS"
+                    sin_cambios += 1
+
+                detalle.append(
+                    StagingProcesarItemResponse(
+                        insumo_id=insumo_id,
+                        external_id=str(resultado["external_id"]),
+                        nombre=str(resultado["nombre"]),
+                        proveedor_id=proveedor_final,
+                        costo_anterior=costo_anterior,
+                        costo_nuevo=costo_nuevo,
+                        accion=accion,
+                    )
+                )
+
+            historial_registrado = self.repo.registrar_historial_precios(
+                historial_a_insertar
+            )
+            filas_limpiadas = self.repo.eliminar_por_ids(staging_ids)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        logger.info(
+            "Lote staging procesado vía UPSERT ACID: procesadas=%s creados=%s actualizados=%s sin_cambios=%s historial=%s limpiadas=%s",
+            len(detalle),
+            creados,
+            actualizados,
+            sin_cambios,
+            historial_registrado,
+            filas_limpiadas,
+        )
+        return StagingProcesarResponse(
+            total_procesadas=len(detalle),
+            creados=creados,
+            actualizados=actualizados,
+            sin_cambios=sin_cambios,
+            historial_registrado=historial_registrado,
+            filas_staging_limpiadas=filas_limpiadas,
+            detalle=detalle,
+        )
