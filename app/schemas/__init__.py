@@ -13,6 +13,7 @@ from app.schemas.insumo import (
     InsumoUpdate,
     ProductoAfectadoImpactoResponse,
 )
+from app.schemas.nota_credito import NotaCreditoCreate, NotaCreditoResponse
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
 from app.schemas.proveedor import (
     ProveedorCreate,
@@ -53,6 +54,8 @@ __all__ = [
     "HistorialPrecioInsumoResponse",
     "ProductoAfectadoImpactoResponse",
     "ImpactoPrecioInsumoResponse",
+    "NotaCreditoCreate",
+    "NotaCreditoResponse",
     "ProductoCreate",
     "ProductoUpdate",
     "ProductoResponse",
