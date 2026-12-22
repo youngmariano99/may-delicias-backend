@@ -12,6 +12,7 @@ from app.core.exceptions import construir_respuesta_error, registrar_exception_h
 from app.core.logging import logger, request_id_ctx, setup_logging
 from app.core.middleware import RequestIDMiddleware
 from app.routers.categorias import router as categorias_router
+from app.routers.clientes import router as clientes_router
 from app.routers.insumos import router as insumos_router
 from app.routers.productos import router as productos_router
 from app.routers.proveedores import router as proveedores_router
@@ -49,6 +50,7 @@ app.add_middleware(
 registrar_exception_handlers(app)
 
 app.include_router(categorias_router)
+app.include_router(clientes_router)
 app.include_router(insumos_router)
 app.include_router(productos_router)
 app.include_router(proveedores_router)
