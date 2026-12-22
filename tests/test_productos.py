@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
+from app.services.costeo_service import CosteoService, ItemRecetaCosteo
 
 
 def test_schemas_producto_usan_decimal_estricto() -> None:
@@ -22,6 +23,12 @@ def test_schemas_producto_usan_decimal_estricto() -> None:
             tipos = get_args(anotacion) or (anotacion,)
             assert Decimal in tipos, f"{schema_cls.__name__}.{campo} debe usar Decimal"
             assert float not in tipos, f"{schema_cls.__name__}.{campo} no puede usar float"
+
+    for campo_costeo in ("costo_vigente", "margen_pct"):
+        anotacion = ProductoResponse.model_fields[campo_costeo].annotation
+        tipos = get_args(anotacion) or (anotacion,)
+        assert Decimal in tipos, f"ProductoResponse.{campo_costeo} debe usar Decimal"
+        assert float not in tipos, f"ProductoResponse.{campo_costeo} no puede usar float"
 
 
 def test_listar_productos_activos(client: TestClient) -> None:
@@ -194,3 +201,62 @@ def test_soft_delete_oculta_producto(client: TestClient, db_session: Session) ->
 
     ids_activos = [p["id"] for p in client.get("/productos").json()]
     assert producto_id not in ids_activos
+
+
+def test_batch_costing_producto_receta_nivel2_exacto_y_recalculo_automatico(
+    client: TestClient,
+) -> None:
+    """Empanadas de Carne (rinde 4, 15% carne, 10% cebolla) calcula 7681.99 y recalcula al subir insumo."""
+    resp = client.get("/productos/1")
+    assert resp.status_code == 200
+    emp = resp.json()
+    # (2/0.85)*9500 + (1.5/0.90)*1200 + 4*1450 + 0.25*2300 = 30727.941176... / 4 = 7681.985294... -> 7681.99
+    assert Decimal(emp["costo_vigente"]) == Decimal("7681.99")
+    # ((14500 - 7681.99) / 14500) * 100 = 47.020758... -> 47.02
+    assert Decimal(emp["margen_pct"]) == Decimal("47.02")
+
+    # Al actualizar el costo de reposición de Carne Picada Especial (id=1) a 10500.00
+    patch_insumo = client.patch("/insumos/1", json={"costo_reposicion": "10500.00"})
+    assert patch_insumo.status_code == 200
+
+    resp_recalculado = client.get("/productos/1")
+    assert resp_recalculado.status_code == 200
+    # (2/0.85)*10500 + 2000 + 5800 + 575 = 33080.882352... / 4 = 8270.220588... -> 8270.22
+    assert Decimal(resp_recalculado.json()["costo_vigente"]) == Decimal("8270.22")
+    # ((14500 - 8270.22) / 14500) * 100 = 42.964... -> 42.96
+    assert Decimal(resp_recalculado.json()["margen_pct"]) == Decimal("42.96")
+
+
+def test_batch_costing_fallback_manual_nivel1_y_sin_division_por_cero(
+    client: TestClient,
+) -> None:
+    """Nivel 1, sin receta o sin rinde usan costo_unitario_manual sin división por cero."""
+    # Producto 4 (Tarta J&Q): receta Nivel 1 (cantidad_tanda=NULL) y rinde=NULL -> fallback manual 5200.00
+    tarta = client.get("/productos/4").json()
+    assert Decimal(tarta["costo_vigente"]) == Decimal("5200.00")
+    assert Decimal(tarta["margen_pct"]) == Decimal("52.73")
+
+    # Producto 5 (Coca-Cola 1.5L): sin receta -> fallback manual 2100.00, margen 40.00%
+    coca = client.get("/productos/5").json()
+    assert Decimal(coca["costo_vigente"]) == Decimal("2100.00")
+    assert Decimal(coca["margen_pct"]) == Decimal("40.00")
+
+    # Producto 3 (Empanadas de Pollo): sin receta y sin costo manual -> None sin error
+    pollo = client.get("/productos/3").json()
+    assert pollo["costo_vigente"] is None
+    assert pollo["margen_pct"] is None
+
+    # Validación determinista ROUND_HALF_UP y precio_venta=0 (sin ZeroDivisionError)
+    costo_half_up = CosteoService.calcular_costo_vigente(
+        rinde_unidades=Decimal("2"),
+        costo_unitario_manual=None,
+        items_receta=[
+            ItemRecetaCosteo(
+                cantidad_tanda=Decimal("1"),
+                merma_pct=Decimal("0"),
+                costo_reposicion=Decimal("1.01"),
+            )
+        ],
+    )
+    assert costo_half_up == Decimal("0.51")  # 0.505 -> ROUND_HALF_UP -> 0.51
+    assert CosteoService.calcular_margen_pct(Decimal("0.00"), Decimal("100.00")) is None

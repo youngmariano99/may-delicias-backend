@@ -138,6 +138,8 @@ class ProductoResponse(BaseModel):
     rinde_unidades: Decimal | None = None
     controla_stock: bool
     stock_actual: Decimal
+    costo_vigente: Decimal | None = None
+    margen_pct: Decimal | None = None
     creado_en: datetime
     actualizado_en: datetime
     eliminado_en: datetime | None = None

@@ -53,6 +53,29 @@ class RecetaRepository:
         rows = self.db.execute(stmt).mappings().all()
         return [dict(row) for row in rows]
 
+    def listar_por_productos(
+        self, producto_ids: list[int]
+    ) -> dict[int, list[dict[str, Any]]]:
+        """Retorna renglones de receta agrupados por producto_id en una sola consulta."""
+        if not producto_ids:
+            return {}
+        stmt = (
+            select(
+                RecetaInsumo.producto_id,
+                RecetaInsumo.insumo_id,
+                RecetaInsumo.cantidad_tanda,
+                RecetaInsumo.merma_pct,
+                Insumo.costo_reposicion.label("costo_reposicion"),
+            )
+            .join(Insumo, Insumo.id == RecetaInsumo.insumo_id)
+            .where(RecetaInsumo.producto_id.in_(producto_ids))
+            .order_by(RecetaInsumo.producto_id.asc(), RecetaInsumo.id.asc())
+        )
+        agrupado: dict[int, list[dict[str, Any]]] = {pid: [] for pid in producto_ids}
+        for row in self.db.execute(stmt).mappings().all():
+            agrupado[int(row["producto_id"])].append(dict(row))
+        return agrupado
+
     def obtener_item(self, producto_id: int, insumo_id: int) -> RecetaInsumo | None:
         """Obtiene el modelo ORM RecetaInsumo por clave compuesta (producto_id, insumo_id)."""
         stmt = select(RecetaInsumo).where(
