@@ -18,6 +18,7 @@ from app.routers.notas_credito import router as notas_credito_router
 from app.routers.productos import router as productos_router
 from app.routers.proveedores import router as proveedores_router
 from app.routers.recetas import router as recetas_router
+from app.routers.stock import router as stock_router
 from app.routers.ventas import router as ventas_router
 
 settings = get_settings()
@@ -57,6 +58,7 @@ app.include_router(notas_credito_router)
 app.include_router(productos_router)
 app.include_router(proveedores_router)
 app.include_router(recetas_router)
+app.include_router(stock_router)
 app.include_router(ventas_router)
 
 

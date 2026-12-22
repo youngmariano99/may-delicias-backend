@@ -33,6 +33,7 @@ from app.schemas.staging import (
     StagingProcesarResponse,
     StagingResumenResponse,
 )
+from app.schemas.stock import MovimientoStockCreate, MovimientoStockResponse
 from app.schemas.venta import (
     VentaCreate,
     VentaEstadoUpdate,
@@ -71,6 +72,8 @@ __all__ = [
     "StagingResumenResponse",
     "StagingProcesarItemResponse",
     "StagingProcesarResponse",
+    "MovimientoStockCreate",
+    "MovimientoStockResponse",
     "VentaItemCreate",
     "VentaCreate",
     "VentaEstadoUpdate",
