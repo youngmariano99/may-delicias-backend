@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
 import "./globals.css";
 
@@ -23,7 +23,9 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html lang="es" className="dark">
       <body className="min-h-screen bg-canvas text-ink antialiased">
-        <AppShell>{children}</AppShell>
+        <Suspense fallback={<div className="min-h-screen bg-canvas text-ink" />}>
+          <AppShell>{children}</AppShell>
+        </Suspense>
       </body>
     </html>
   );
