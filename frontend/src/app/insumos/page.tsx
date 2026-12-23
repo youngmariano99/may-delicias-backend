@@ -1,29 +1,7 @@
-import { ModuleOverviewGrid, type ModuloSeccionItem } from "@/components/ModuleOverviewGrid";
+import Link from "next/link";
+import { Upload } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-
-const SECCIONES_INSUMOS: readonly ModuloSeccionItem[] = [
-  {
-    codigo: "04.1",
-    titulo: "Listado de Materias Primas",
-    detalle:
-      "Unidad de medida, proveedor habitual, costo de reposición vigente y fecha de última actualización.",
-    rutaReferencia: "GET /insumos · PATCH /insumos/{id}",
-  },
-  {
-    codigo: "04.2",
-    titulo: "Edición Rápida e Impacto",
-    detalle:
-      "Previsualización en vivo de los productos afectados y sus nuevos márgenes antes de confirmar un cambio de costo.",
-    rutaReferencia: "GET /insumos/{id}/productos-afectados",
-  },
-  {
-    codigo: "04.3",
-    titulo: "Importación Masiva vía Staging",
-    detalle:
-      "Carga controlada de listas de precios de proveedores con validación previa y UPSERT por external_id.",
-    rutaReferencia: "/insumos/importar · /insumos/staging",
-  },
-];
+import { InsumosPanel } from "@/components/insumos/InsumosPanel";
 
 export default function InsumosPage() {
   return (
@@ -32,9 +10,19 @@ export default function InsumosPage() {
         codigo="04"
         modulo="Abastecimiento"
         titulo="Insumos y Precios de Reposición"
-        descripcion="Control de costos de materias primas con historial cronológico automático y recálculo inmediato de recetas vinculadas."
+        descripcion="Actualización rápida de costos con previsualización en vivo de productos afectados y márgenes proyectados."
+        acciones={
+          <Link
+            href="/insumos/importar"
+            className="inline-flex items-center gap-2 border border-border-strong bg-surface px-4 py-2 text-xs font-semibold uppercase tracking-wider text-ink hover:bg-surface-hover"
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Importar Staging
+          </Link>
+        }
       />
-      <ModuleOverviewGrid secciones={SECCIONES_INSUMOS} />
+
+      <InsumosPanel />
     </div>
   );
 }
