@@ -30,6 +30,11 @@ from app.schemas.receta import (
     RecetaInsumoResponse,
     RecetaInsumoUpdate,
 )
+from app.schemas.reportes import (
+    ProductoRankingItemResponse,
+    RankingProductosResponse,
+    ResumenFinancieroResponse,
+)
 from app.schemas.staging import (
     StagingFilaCreate,
     StagingFilaValidada,
@@ -74,6 +79,9 @@ __all__ = [
     "RecetaInsumoCreate",
     "RecetaInsumoUpdate",
     "RecetaInsumoResponse",
+    "ResumenFinancieroResponse",
+    "ProductoRankingItemResponse",
+    "RankingProductosResponse",
     "StagingFilaCreate",
     "StagingLoteCreate",
     "StagingFilaValidada",
