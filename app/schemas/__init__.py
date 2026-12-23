@@ -5,6 +5,11 @@ from app.schemas.categoria import (
     CategoriaUpdate,
 )
 from app.schemas.cliente import ClienteCreate, ClienteResponse, ClienteUpdate
+from app.schemas.compra import (
+    ActualizacionPrecioCompraCreate,
+    CompraCreate,
+    CompraResponse,
+)
 from app.schemas.insumo import (
     HistorialPrecioInsumoResponse,
     ImpactoPrecioInsumoResponse,
@@ -49,6 +54,9 @@ __all__ = [
     "ClienteCreate",
     "ClienteUpdate",
     "ClienteResponse",
+    "ActualizacionPrecioCompraCreate",
+    "CompraCreate",
+    "CompraResponse",
     "InsumoCreate",
     "InsumoUpdate",
     "InsumoResponse",
