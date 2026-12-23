@@ -1,14 +1,24 @@
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends, Path, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.schemas.insumo import (
     HistorialPrecioInsumoResponse,
+    ImpactoPrecioInsumoResponse,
     InsumoCreate,
     InsumoResponse,
     InsumoUpdate,
 )
+from app.schemas.staging import (
+    StagingLoteCreate,
+    StagingProcesarResponse,
+    StagingResumenResponse,
+)
+from app.services.costeo_service import CosteoService
 from app.services.insumo_service import InsumoService
+from app.services.staging_service import StagingService
 
 router = APIRouter(prefix="/insumos", tags=["Insumos"])
 
@@ -28,6 +38,76 @@ def listar_insumos(
     """Devuelve el listado de insumos activos (eliminado_en IS NULL)."""
     service = InsumoService(db)
     return service.listar_insumos(proveedor_habitual_id=proveedor_habitual_id)
+
+
+@router.get(
+    "/staging",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Auditar lote actual en staging_precios_proveedor",
+)
+def obtener_resumen_staging(
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Devuelve el resumen de filas válidas y observadas cargadas en staging."""
+    service = StagingService(db)
+    return service.obtener_resumen_actual()
+
+
+@router.post(
+    "/staging",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ingestar filas crudas de lista de precios en staging_precios_proveedor",
+    responses={
+        422: {"description": "Payload vacío o longitudes fuera de límite (MD-CORE-001)"},
+    },
+)
+def ingestar_staging_precios(
+    datos: StagingLoteCreate,
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Guarda filas crudas en VARCHAR y retorna detalle de válidas y observadas."""
+    service = StagingService(db)
+    return service.ingestar_lote(datos)
+
+
+@router.post(
+    "/staging/validar",
+    response_model=StagingResumenResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Validar lote actual en staging previo al UPSERT",
+    responses={
+        400: {
+            "description": "Existen filas observadas/precios inválidos en staging (MD-INSU-004)"
+        },
+    },
+)
+def validar_lote_staging(
+    db: Session = Depends(get_db),
+) -> StagingResumenResponse:
+    """Valida el lote en staging; retorna 400 MD-INSU-004 si hay filas inválidas sin tocar insumos."""
+    service = StagingService(db)
+    return service.validar_lote_actual()
+
+
+@router.post(
+    "/staging/procesar",
+    response_model=StagingProcesarResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Procesar lote staging mediante UPSERT ACID y registrar historial de precios",
+    responses={
+        400: {
+            "description": "Existen filas observadas/precios inválidos en staging (MD-INSU-004)"
+        },
+    },
+)
+def procesar_lote_staging(
+    db: Session = Depends(get_db),
+) -> StagingProcesarResponse:
+    """Ejecuta INSERT ... ON CONFLICT (external_id) DO UPDATE, registra historial y limpia staging."""
+    service = StagingService(db)
+    return service.procesar_lote()
 
 
 @router.get(
@@ -121,3 +201,25 @@ def listar_historial_precios_insumo(
     """Retorna la evolución cronológica descendente de precios del insumo."""
     service = InsumoService(db)
     return service.listar_historial_por_insumo(insumo_id)
+
+
+@router.get(
+    "/{insumo_id}/productos-afectados",
+    response_model=ImpactoPrecioInsumoResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Previsualizar impacto de un nuevo costo de insumo en productos y márgenes",
+    responses={
+        404: {"description": "Insumo no encontrado o desactivado (MD-CORE-004)"},
+        422: {"description": "Nuevo costo negativo (MD-INSU-003) o formato inválido"},
+    },
+)
+def previsualizar_productos_afectados(
+    insumo_id: int = Path(..., gt=0, description="ID del insumo activo"),
+    nuevo_costo: Decimal = Query(
+        ..., description="Nuevo costo de reposición proyectado (>= 0 en Decimal)"
+    ),
+    db: Session = Depends(get_db),
+) -> ImpactoPrecioInsumoResponse:
+    """Devuelve costo actual, proyectado y margen proyectado por producto sin persistir."""
+    service = CosteoService(db)
+    return service.previsualizar_impacto_insumo(insumo_id, nuevo_costo)

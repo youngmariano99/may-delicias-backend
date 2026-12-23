@@ -158,3 +158,27 @@ class HistorialPrecioInsumoResponse(BaseModel):
     registrado_en: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProductoAfectadoImpactoResponse(BaseModel):
+    """Impacto proyectado de un cambio de precio de insumo sobre un producto."""
+
+    producto_id: int = Field(gt=0)
+    sku: str
+    nombre: str
+    precio_venta: Decimal
+    costo_actual: Decimal | None = None
+    costo_proyectado: Decimal | None = None
+    diferencia_costo: Decimal | None = None
+    margen_actual_pct: Decimal | None = None
+    margen_proyectado_pct: Decimal | None = None
+
+
+class ImpactoPrecioInsumoResponse(BaseModel):
+    """Previsualización sin persistencia del impacto de nuevo_costo en productos afectados."""
+
+    insumo_id: int = Field(gt=0)
+    insumo_nombre: str
+    costo_actual: Decimal
+    nuevo_costo: Decimal
+    productos_afectados: list[ProductoAfectadoImpactoResponse]

@@ -12,9 +12,17 @@ from app.core.exceptions import construir_respuesta_error, registrar_exception_h
 from app.core.logging import logger, request_id_ctx, setup_logging
 from app.core.middleware import RequestIDMiddleware
 from app.routers.categorias import router as categorias_router
+from app.routers.clientes import router as clientes_router
+from app.routers.compras import router as compras_router
+from app.routers.configuracion import router as configuracion_router
 from app.routers.insumos import router as insumos_router
+from app.routers.notas_credito import router as notas_credito_router
+from app.routers.plantillas_whatsapp import router as plantillas_whatsapp_router
 from app.routers.productos import router as productos_router
 from app.routers.proveedores import router as proveedores_router
+from app.routers.recetas import router as recetas_router
+from app.routers.reportes import router as reportes_router
+from app.routers.stock import router as stock_router
 from app.routers.ventas import router as ventas_router
 
 settings = get_settings()
@@ -48,9 +56,17 @@ app.add_middleware(
 registrar_exception_handlers(app)
 
 app.include_router(categorias_router)
+app.include_router(clientes_router)
+app.include_router(compras_router)
+app.include_router(configuracion_router)
 app.include_router(insumos_router)
+app.include_router(notas_credito_router)
+app.include_router(plantillas_whatsapp_router)
 app.include_router(productos_router)
 app.include_router(proveedores_router)
+app.include_router(recetas_router)
+app.include_router(reportes_router)
+app.include_router(stock_router)
 app.include_router(ventas_router)
 
 

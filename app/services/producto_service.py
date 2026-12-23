@@ -6,7 +6,8 @@ from app.core.exceptions import AppError
 from app.core.logging import logger
 from app.models.producto import Producto
 from app.repositories.producto_repository import ProductoRepository
-from app.schemas.producto import ProductoCreate, ProductoUpdate
+from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
+from app.services.costeo_service import CosteoService
 
 
 class RecursoNoEncontradoError(Exception):
@@ -23,13 +24,10 @@ class ProductoService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.repo = ProductoRepository(db)
+        self.costeo = CosteoService(db)
 
-    def listar_productos(self, categoria_id: int | None = None) -> list[Producto]:
-        """Retorna la lista de productos activos."""
-        return self.repo.listar_activos(categoria_id=categoria_id)
-
-    def obtener_producto(self, producto_id: int) -> Producto:
-        """Obtiene un producto activo por ID o lanza MD-CORE-004 (HTTP 404)."""
+    def _obtener_entidad(self, producto_id: int) -> Producto:
+        """Obtiene la entidad ORM activa por ID o lanza MD-CORE-004 (HTTP 404)."""
         producto = self.repo.obtener_por_id(producto_id)
         if producto is None:
             raise AppError(
@@ -39,7 +37,19 @@ class ProductoService:
             )
         return producto
 
-    def crear_producto(self, datos: ProductoCreate) -> Producto:
+    def listar_productos(
+        self, categoria_id: int | None = None
+    ) -> list[ProductoResponse]:
+        """Retorna la lista de productos activos con costo_vigente y margen_pct."""
+        productos = self.repo.listar_activos(categoria_id=categoria_id)
+        return self.costeo.enriquecer_productos(productos)
+
+    def obtener_producto(self, producto_id: int) -> ProductoResponse:
+        """Obtiene un producto activo por ID enriquecido con costo_vigente y margen_pct."""
+        producto = self._obtener_entidad(producto_id)
+        return self.costeo.enriquecer_producto(producto)
+
+    def crear_producto(self, datos: ProductoCreate) -> ProductoResponse:
         """Valida categoría activa (MD-PROD-002), SKU único (MD-PROD-001) y crea en ACID."""
         categoria = self.repo.obtener_categoria_activa(datos.categoria_id)
         if categoria is None:
@@ -68,7 +78,7 @@ class ProductoService:
                 nuevo_producto.id,
                 nuevo_producto.sku,
             )
-            return nuevo_producto
+            return self.costeo.enriquecer_producto(nuevo_producto, ())
         except IntegrityError as exc:
             self.db.rollback()
             logger.warning("Conflicto de integridad al crear producto sku=%s", datos.sku)
@@ -83,13 +93,13 @@ class ProductoService:
 
     def actualizar_producto(
         self, producto_id: int, datos: ProductoUpdate
-    ) -> Producto:
+    ) -> ProductoResponse:
         """Valida reglas de negocio y actualiza parcialmente un producto (PATCH)."""
-        producto = self.obtener_producto(producto_id)
+        producto = self._obtener_entidad(producto_id)
         cambios = datos.model_dump(exclude_unset=True)
 
         if not cambios:
-            return producto
+            return self.costeo.enriquecer_producto(producto)
 
         if (
             "categoria_id" in cambios
@@ -120,7 +130,7 @@ class ProductoService:
             self.db.commit()
             self.db.refresh(producto)
             logger.info("Producto actualizado exitosamente: id=%s", producto.id)
-            return producto
+            return self.costeo.enriquecer_producto(producto)
         except IntegrityError as exc:
             self.db.rollback()
             logger.warning(
@@ -137,7 +147,7 @@ class ProductoService:
 
     def eliminar_producto(self, producto_id: int) -> None:
         """Ejecuta soft delete sobre un producto activo dentro de una transacción."""
-        producto = self.obtener_producto(producto_id)
+        producto = self._obtener_entidad(producto_id)
 
         try:
             self.repo.soft_delete(producto)
