@@ -10,6 +10,11 @@ from app.schemas.compra import (
     CompraCreate,
     CompraResponse,
 )
+from app.schemas.configuracion import (
+    ConfiguracionMarcaResponse,
+    ConfiguracionMarcaUpdate,
+    HorarioDia,
+)
 from app.schemas.insumo import (
     HistorialPrecioInsumoResponse,
     ImpactoPrecioInsumoResponse,
@@ -62,6 +67,9 @@ __all__ = [
     "ActualizacionPrecioCompraCreate",
     "CompraCreate",
     "CompraResponse",
+    "HorarioDia",
+    "ConfiguracionMarcaUpdate",
+    "ConfiguracionMarcaResponse",
     "InsumoCreate",
     "InsumoUpdate",
     "InsumoResponse",
