@@ -17,6 +17,7 @@ from app.routers.compras import router as compras_router
 from app.routers.configuracion import router as configuracion_router
 from app.routers.insumos import router as insumos_router
 from app.routers.notas_credito import router as notas_credito_router
+from app.routers.plantillas_whatsapp import router as plantillas_whatsapp_router
 from app.routers.productos import router as productos_router
 from app.routers.proveedores import router as proveedores_router
 from app.routers.recetas import router as recetas_router
@@ -60,6 +61,7 @@ app.include_router(compras_router)
 app.include_router(configuracion_router)
 app.include_router(insumos_router)
 app.include_router(notas_credito_router)
+app.include_router(plantillas_whatsapp_router)
 app.include_router(productos_router)
 app.include_router(proveedores_router)
 app.include_router(recetas_router)

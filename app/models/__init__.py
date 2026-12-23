@@ -5,6 +5,7 @@ from app.models.compra import Compra
 from app.models.configuracion import ConfiguracionMarca
 from app.models.insumo import HistorialPrecioInsumo, Insumo
 from app.models.nota_credito import NotaCredito
+from app.models.plantilla_whatsapp import PlantillaWhatsapp
 from app.models.producto import Producto
 from app.models.proveedor import Proveedor
 from app.models.receta import RecetaInsumo
@@ -19,6 +20,7 @@ __all__ = [
     "Insumo",
     "HistorialPrecioInsumo",
     "NotaCredito",
+    "PlantillaWhatsapp",
     "Producto",
     "Proveedor",
     "RecetaInsumo",

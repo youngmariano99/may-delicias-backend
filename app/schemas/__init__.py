@@ -24,6 +24,13 @@ from app.schemas.insumo import (
     ProductoAfectadoImpactoResponse,
 )
 from app.schemas.nota_credito import NotaCreditoCreate, NotaCreditoResponse
+from app.schemas.plantilla_whatsapp import (
+    PlantillaRenderRequest,
+    PlantillaRenderResponse,
+    PlantillaWhatsappCreate,
+    PlantillaWhatsappResponse,
+    PlantillaWhatsappUpdate,
+)
 from app.schemas.producto import ProductoCreate, ProductoResponse, ProductoUpdate
 from app.schemas.proveedor import (
     ProveedorCreate,
@@ -78,6 +85,11 @@ __all__ = [
     "ImpactoPrecioInsumoResponse",
     "NotaCreditoCreate",
     "NotaCreditoResponse",
+    "PlantillaWhatsappCreate",
+    "PlantillaWhatsappUpdate",
+    "PlantillaWhatsappResponse",
+    "PlantillaRenderRequest",
+    "PlantillaRenderResponse",
     "ProductoCreate",
     "ProductoUpdate",
     "ProductoResponse",
