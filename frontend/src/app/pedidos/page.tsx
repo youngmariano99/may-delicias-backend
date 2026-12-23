@@ -1,29 +1,8 @@
-import { ModuleOverviewGrid, type ModuloSeccionItem } from "@/components/ModuleOverviewGrid";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Plus } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-
-const SECCIONES_PEDIDOS: readonly ModuloSeccionItem[] = [
-  {
-    codigo: "02.1",
-    titulo: "Listado Activo",
-    detalle:
-      "Filtros por estado de pedido (Pendiente, Entregado, Cancelado), estado de pago y disparo rápido de plantillas de WhatsApp.",
-    rutaReferencia: "GET /ventas · PATCH /ventas/{id}/estado",
-  },
-  {
-    codigo: "02.2",
-    titulo: "Carga Rápida en 3 Pasos",
-    detalle:
-      "Selección de cliente registrado u ocasional, ítems, seña, medio de pago e idempotencia automática mediante UUID.",
-    rutaReferencia: "/pedidos/nuevo · POST /ventas",
-  },
-  {
-    codigo: "02.3",
-    titulo: "Detalle e Inmutabilidad",
-    detalle:
-      "Visualización de precio y costo unitario congelados históricamente y emisión de notas de crédito para anulaciones.",
-    rutaReferencia: "/pedidos/[id] · POST /notas-credito",
-  },
-];
+import { PedidosCuaderno } from "@/components/pedidos/PedidosCuaderno";
 
 export default function PedidosPage() {
   return (
@@ -32,9 +11,27 @@ export default function PedidosPage() {
         codigo="02"
         modulo="Cuaderno Digital"
         titulo="Pedidos y Ventas"
-        descripcion="Registro ágil de pedidos con comprobante TICKET_X, seguimiento independiente de entrega y cobro, y trazabilidad contable."
+        descripcion="Filtros por estado de pedido y cobro, transiciones en 1 clic y disparo inmediato de plantillas WhatsApp interpoladas."
+        acciones={
+          <Link
+            href="/pedidos/nuevo"
+            className="inline-flex items-center gap-2 bg-accent px-4 py-2 text-xs font-semibold uppercase tracking-wider text-accent-ink transition-colors hover:bg-accent-hover"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            Nuevo Pedido
+          </Link>
+        }
       />
-      <ModuleOverviewGrid secciones={SECCIONES_PEDIDOS} />
+
+      <Suspense
+        fallback={
+          <p className="border border-border bg-surface p-6 text-sm text-ink-secondary">
+            Cargando cuaderno de pedidos...
+          </p>
+        }
+      >
+        <PedidosCuaderno />
+      </Suspense>
     </div>
   );
 }
