@@ -3,19 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { Menu, X } from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
 import { NavIcon } from "@/components/NavIcon";
 import { esRutaActiva, RUTAS_NAVEGACION } from "@/lib/navigation";
 
 interface AppShellProps {
   children: ReactNode;
+  usuarioEmail?: string | null;
+  onCerrarSesion?: () => void;
 }
 
 const RUTAS_MOVIL_INFERIOR = RUTAS_NAVEGACION.filter(
   (ruta) => ruta.accesoMovilPrincipal
 );
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, usuarioEmail, onCerrarSesion }: AppShellProps) {
   const pathname = usePathname();
   const [menuAbierto, setMenuAbierto] = useState(false);
 
@@ -84,10 +86,26 @@ export function AppShell({ children }: AppShellProps) {
           </ul>
         </nav>
 
-        <div className="border-t border-border px-6 py-4">
-          <p className="font-mono text-[11px] uppercase tracking-widest text-ink-muted">
-            Diseño Suizo · Dark AA
-          </p>
+        <div className="space-y-3 border-t border-border px-6 py-4">
+          {usuarioEmail ? (
+            <p className="truncate font-mono text-[11px] text-ink-secondary" title={usuarioEmail}>
+              {usuarioEmail}
+            </p>
+          ) : null}
+          {onCerrarSesion ? (
+            <button
+              type="button"
+              onClick={onCerrarSesion}
+              className="inline-flex w-full items-center justify-center gap-2 border border-border-strong bg-canvas px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary transition-colors hover:border-accent hover:text-accent"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              Cerrar sesión
+            </button>
+          ) : (
+            <p className="font-mono text-[11px] uppercase tracking-widest text-ink-muted">
+              Diseño Suizo · Dark AA
+            </p>
+          )}
         </div>
       </aside>
 
@@ -188,6 +206,27 @@ export function AppShell({ children }: AppShellProps) {
                   );
                 })}
               </ul>
+
+              {onCerrarSesion ? (
+                <div className="space-y-2 border-t border-border p-4">
+                  {usuarioEmail ? (
+                    <p className="truncate font-mono text-[11px] text-ink-muted">
+                      {usuarioEmail}
+                    </p>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuAbierto(false);
+                      onCerrarSesion();
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-2 border border-border-strong bg-canvas px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink-secondary hover:border-accent hover:text-accent"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    Cerrar sesión
+                  </button>
+                </div>
+              ) : null}
             </nav>
           </div>
         ) : null}

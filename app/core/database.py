@@ -1,24 +1,32 @@
+import os
 from collections.abc import Generator
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
 settings = get_settings()
 
 # Normalizar URL para asegurar el dialecto psycopg2 si viene como 'postgresql://'
-# (evita que SQLAlchemy intente importar 'psycopg' (v3) en lugar de 'psycopg2')
 db_url = settings.DATABASE_URL
 if db_url.startswith("postgresql://"):
     db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
-# Engine de SQLAlchemy 2.0 con pre-ping para reconexiones resilientes
-engine = create_engine(
-    db_url,
-    pool_pre_ping=True,
-    echo=settings.DEBUG,
-)
+# En Vercel (serverless) usar NullPool para evitar saturar conexiones contra Supabase Pooler
+if os.environ.get("VERCEL") == "1":
+    engine = create_engine(
+        db_url,
+        poolclass=NullPool,
+        echo=settings.DEBUG,
+    )
+else:
+    engine = create_engine(
+        db_url,
+        pool_pre_ping=True,
+        echo=settings.DEBUG,
+    )
 
 # Fábrica de sesiones
 SessionLocal = sessionmaker(
@@ -31,6 +39,7 @@ SessionLocal = sessionmaker(
 
 class Base(DeclarativeBase):
     """Clase base declarativa oficial para modelos SQLAlchemy 2.0."""
+
     pass
 
 
