@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     LOG_MAX_BYTES: int = 5 * 1024 * 1024
     LOG_BACKUP_COUNT: int = 5
 
+    # Seguridad / Autenticación con Supabase Auth (JWT)
+    AUTH_ENABLED: bool = False
+    SUPABASE_URL: str = ""
+    SUPABASE_JWT_SECRET: str = ""
+    ALLOWED_EMAILS: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -30,6 +36,15 @@ class Settings(BaseSettings):
             for origin in self.CORS_ORIGINS.split(",")
             if origin.strip()
         ]
+
+    @property
+    def allowed_emails_set(self) -> frozenset[str]:
+        """Lista opcional de correos autorizados a operar la API (en minúsculas)."""
+        return frozenset(
+            email.strip().lower()
+            for email in self.ALLOWED_EMAILS.split(",")
+            if email.strip()
+        )
 
 
 @lru_cache

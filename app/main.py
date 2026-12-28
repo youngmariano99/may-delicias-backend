@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.auth import requerir_autenticacion
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.exceptions import construir_respuesta_error, registrar_exception_handlers
@@ -42,7 +43,7 @@ app = FastAPI(
 )
 
 # Orden de middlewares (LIFO en Starlette): CORSMiddleware queda más externo
-# para garantizar headers CORS incluso en respuestas de error (422/500/503).
+# para garantizar headers CORS incluso en respuestas de error (401/422/500/503).
 app.add_middleware(RequestIDMiddleware)
 app.add_middleware(
     CORSMiddleware,
@@ -55,19 +56,21 @@ app.add_middleware(
 
 registrar_exception_handlers(app)
 
-app.include_router(categorias_router)
-app.include_router(clientes_router)
-app.include_router(compras_router)
-app.include_router(configuracion_router)
-app.include_router(insumos_router)
-app.include_router(notas_credito_router)
-app.include_router(plantillas_whatsapp_router)
-app.include_router(productos_router)
-app.include_router(proveedores_router)
-app.include_router(recetas_router)
-app.include_router(reportes_router)
-app.include_router(stock_router)
-app.include_router(ventas_router)
+_auth_deps = [Depends(requerir_autenticacion)]
+
+app.include_router(categorias_router, dependencies=_auth_deps)
+app.include_router(clientes_router, dependencies=_auth_deps)
+app.include_router(compras_router, dependencies=_auth_deps)
+app.include_router(configuracion_router, dependencies=_auth_deps)
+app.include_router(insumos_router, dependencies=_auth_deps)
+app.include_router(notas_credito_router, dependencies=_auth_deps)
+app.include_router(plantillas_whatsapp_router, dependencies=_auth_deps)
+app.include_router(productos_router, dependencies=_auth_deps)
+app.include_router(proveedores_router, dependencies=_auth_deps)
+app.include_router(recetas_router, dependencies=_auth_deps)
+app.include_router(reportes_router, dependencies=_auth_deps)
+app.include_router(stock_router, dependencies=_auth_deps)
+app.include_router(ventas_router, dependencies=_auth_deps)
 
 
 @app.get(

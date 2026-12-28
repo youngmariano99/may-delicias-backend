@@ -1,4 +1,5 @@
 import logging
+import os
 import sys
 from contextvars import ContextVar
 from logging.handlers import RotatingFileHandler
@@ -21,15 +22,12 @@ def setup_logging(
     max_bytes: int = 5 * 1024 * 1024,
     backup_count: int = 5,
 ) -> None:
-    """Configura logging estructurado con consola y RotatingFileHandler en logs/app.log."""
+    """Configura logging estructurado; en Vercel (filesystem efímero) usa solo stdout."""
     numeric_level = (
         getattr(logging, level.upper(), logging.INFO)
         if isinstance(level, str)
         else level
     )
-
-    log_path = Path(log_file)
-    log_path.parent.mkdir(parents=True, exist_ok=True)
 
     formatter = logging.Formatter(
         fmt="%(asctime)s | %(levelname)-8s | req=%(request_id)s | %(name)s:%(module)s:%(lineno)d - %(message)s",
@@ -41,15 +39,6 @@ def setup_logging(
     stream_handler.setFormatter(formatter)
     stream_handler.addFilter(request_filter)
 
-    file_handler = RotatingFileHandler(
-        filename=log_path,
-        maxBytes=max_bytes,
-        backupCount=backup_count,
-        encoding="utf-8",
-    )
-    file_handler.setFormatter(formatter)
-    file_handler.addFilter(request_filter)
-
     root_logger = logging.getLogger()
     root_logger.setLevel(numeric_level)
     for handler in list(root_logger.handlers):
@@ -57,7 +46,25 @@ def setup_logging(
         handler.close()
 
     root_logger.addHandler(stream_handler)
-    root_logger.addHandler(file_handler)
+
+    # En entornos serverless (Vercel) el filesystem es de solo lectura fuera de /tmp
+    if os.environ.get("VERCEL") == "1":
+        return
+
+    try:
+        log_path = Path(log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        file_handler = RotatingFileHandler(
+            filename=log_path,
+            maxBytes=max_bytes,
+            backupCount=backup_count,
+            encoding="utf-8",
+        )
+        file_handler.setFormatter(formatter)
+        file_handler.addFilter(request_filter)
+        root_logger.addHandler(file_handler)
+    except OSError:
+        pass
 
 
 logger = logging.getLogger("may_delicias")
